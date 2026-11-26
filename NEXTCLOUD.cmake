@@ -84,8 +84,13 @@ if(APPLE)
 endif()
 
 set( APPLICATION_ICON_SET   "SVG" )
-set( APPLICATION_SERVER_URL "" CACHE STRING "URL for the server to use. If entered, the UI field will be pre-filled with it" )
+set( APPLICATION_SERVER_URL "https://cloud.heyvalue.com" CACHE STRING "URL for the server to use. If entered, the UI field will be pre-filled with it" )
 set( APPLICATION_SERVER_URL_ENFORCE ON ) # If set and APPLICATION_SERVER_URL is defined, the server can only connect to the pre-defined URL
+
+# Setup wizard: no Sign up / Self-host buttons (they point to nextcloud.com / docs.nextcloud.com).
+# These are option()s declared later in CMakeLists.txt; with CMP0077 (CMake >= 3.13) the normal variable wins.
+set( WIZARD_HIDE_SIGNUP_BUTTON ON )
+set( WIZARD_HIDE_SELF_HOST_BUTTON ON )
 set( APPLICATION_REV_DOMAIN "com.heyvalue.cloud.desktopclient" )
 set( APPLICATION_REV_DOMAIN_DBUS "desktopclient.cloud.heyvalue.com" )
 set( DEVELOPMENT_TEAM "" CACHE STRING "Apple Development Team ID" )
