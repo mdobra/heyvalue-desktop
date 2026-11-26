@@ -1,0 +1,30 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(powershell -File scripts/build.ps1:*)",
+      "Bash(powershell -File scripts\\build.ps1:*)",
+      "Bash(powershell.exe -File scripts/build.ps1:*)",
+      "Bash(cmake:*)",
+      "Bash(ninja:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git show:*)",
+      "Bash(git branch:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(git cherry-pick:*)",
+      "Bash(git worktree list:*)",
+      "Bash(git tag -l:*)"
+    ],
+    "ask": [
+      "Bash(git push:*)",
+      "Bash(git reset:*)",
+      "Bash(git rebase:*)",
+      "Bash(git checkout:*)",
+      "Bash(gh:*)",
+      "Bash(rm:*)",
+      "Bash(craft:*)"
+    ]
+  }
+}

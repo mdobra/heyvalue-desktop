@@ -1,0 +1,195 @@
+# HeyCloud Desktop — white-label build of the Nextcloud desktop client
+
+This repo is `mdobra/heyvalue-desktop`, a fork of `nextcloud/desktop`.
+Goal: build branded Windows clients named **HeyCloud** that connect ONLY to
+https://cloud.heyvalue.com, for three upstream versions, one at a time.
+
+The product was previously shipped as **HeyValueCloud** (desktop v3.4.2 for Windows/macOS, plus mobile apps).
+The new name is **HeyCloud** — see "Legacy HeyValueCloud" below before choosing any identifier.
+
+---
+
+## Versions (git worktrees, one branch per version)
+
+| Version | Branch          | Upstream tag | Source folder                    | Build dir                   |
+|---------|-----------------|--------------|----------------------------------|-----------------------------|
+| 35.0.3  | heyvalue/35.0   | v35.0.3      | C:\heyvalue\heyvalue-desktop     | C:\heyvalue\build\35.0      |
+| 4.0.10  | heyvalue/4.0    | v4.0.10      | C:\heyvalue\desktop-4.0          | C:\heyvalue\build\4.0       |
+| 3.17.5  | heyvalue/3.17   | v3.17.5      | C:\heyvalue\desktop-3.17         | C:\heyvalue\build\3.17      |
+
+- 35.0 is the PRIMARY branch. All branding is designed, committed and tested here first.
+- 4.0 and 3.17 receive branding by `git cherry-pick` of the branding commits from heyvalue/35.0.
+  Resolve conflicts by adapting to that version's files — never by copying whole files across versions.
+- 3.17 is older than our Qt 6.12 / KF6 dependencies. Compatibility fixes are allowed ONLY on heyvalue/3.17,
+  each in its own commit prefixed `compat:`. If fixes become large, stop and report instead of continuing.
+- Never share build dirs between versions. Install dir = `<build dir>-install`.
+
+---
+
+## Environment (Windows 11)
+
+- Always work from a Craft shell (Start Menu → "Craft CraftRoot", or `C:\CraftRoot\craft\craftenv.ps1`).
+  It provides MSVC 2022 x64, CMake, Ninja and Qt 6 / KF6 from `C:\CraftRoot`.
+- Craft uses Python `C:\Python312-x64`. Never use the system `python` (3.15) for Craft.
+- Craft blueprints: `C:\CraftRoot\etc\blueprints\locations\craft-blueprints-nextcloud`
+  (origin = mdobra/heyvalue-craft-blueprints, upstream = nextcloud). Its `master` carries our fixes for
+  Craft-master API changes (`compiler.platform.isX`, `compiler.compiler.isMSVC`, libp11 x86_64 detection).
+  Do not reset or rebase it.
+- Inkscape must be on PATH (`C:\Program Files\Inkscape\bin`) — the build renders icons from SVG.
+- To run a built client, put `C:\CraftRoot\bin` and `<install dir>\bin` on PATH (Qt/KF6 DLLs).
+- `C:\heyvalue\ref\client-building` is a LEGACY reference (Qt5-era scripts). Read it for ideas on signing /
+  installer / upload only. Never run its scripts.
+
+---
+
+## Brand
+
+```
+APPLICATION_NAME            = HeyCloud
+APPLICATION_SHORTNAME       = HeyCloud
+APPLICATION_EXECUTABLE      = heycloud
+APPLICATION_VENDOR          = HeyValue
+APPLICATION_DOMAIN          = heyvalue.com
+APPLICATION_REV_DOMAIN      = com.heyvalue.cloud.desktopclient   (confirm vs legacy build, see below)
+APPLICATION_SERVER_URL      = https://cloud.heyvalue.com
+Primary color               = TODO (ask Mircea, or read the dominant color from branding/logo.svg and confirm)
+Logo (color)                = branding/logo.svg
+Logo (white / monochrome)   = branding/logo-white.svg   (tray icon, dark backgrounds; ask if missing)
+Updater                     = ENABLED, own update server (see "Updater" below)
+Update URL (now)            = https://updates.heyvaluex.com/
+Update URL (later)          = https://updates.heyvalue.com/
+```
+
+### Updater — own update server, URL switch planned
+
+- The client must check for updates ONLY at our server, never at updates.nextcloud.org.
+- The update URL must be a single build-time setting (CMake cache variable, e.g. `APPLICATION_UPDATE_URL`
+  in current sources — verify the exact name in EACH version) with default `https://updates.heyvaluex.com/`.
+  scripts/build.ps1 and scripts/package.ps1 pass it via `-UpdateUrl`, so switching to
+  `https://updates.heyvalue.com/` later is a rebuild, not a code change. No hard-coded URLs in C++.
+- In Stage B, document in BRANDING.md exactly how the updater works in each version:
+  the request URL format and query parameters the client sends (version, platform, OS, channel…),
+  the response format it expects (XML/JSON fields), how Windows updates are downloaded and run (MSI/EXE),
+  whether signatures/hashes are verified, update channels (stable/beta), and any runtime override
+  (config file key or environment variable) useful for testing.
+- Also write `docs/update-server.md`: what the update server at updates.heyvaluex.com must serve so the
+  three client versions get correct answers (example responses per version/platform), and how Nextcloud's
+  own update server project implements it, if one exists upstream.
+- URL migration plan (document, don't implement unless asked): clients already installed keep asking the
+  OLD URL forever. So updates.heyvaluex.com must stay online and serve a "bridge" release built with the
+  new URL; only after most clients updated can it be retired (or permanently redirect to the new host —
+  check whether the client follows HTTP redirects).
+- Test: point a dev build at a local/test update response (or the real server once it exists) and confirm
+  the client shows "update available" for a higher version and "up to date" otherwise.
+
+### Server URL is ENFORCED
+
+The client must only ever connect to `https://cloud.heyvalue.com`:
+- Pre-fill the server URL AND enforce it, so the user cannot type another server in the setup wizard
+  (in current Nextcloud sources this is `APPLICATION_SERVER_URL` + `APPLICATION_SERVER_URL_ENFORCE ON`
+  in NEXTCLOUD.cmake — verify the exact option names in EACH version's source before relying on them).
+- If a version lacks an enforce option, implement the smallest possible equivalent in that version and
+  document it in BRANDING.md.
+- Verify by running the client: the wizard must not offer a free-text server field (or must reject other URLs),
+  and login must go to cloud.heyvalue.com.
+
+### Legacy HeyValueCloud (v3.4.2) — reference build in C:\heyvalue\ref\build
+
+Mircea built and shipped "HeyValueCloud" v3.4.2 for Windows and macOS a few years ago. Existing users may
+still have it installed. Mobile apps (separate repos, not this one) use the id `com.heyvalue.cloud`:
+iOS https://apps.apple.com/ro/app/heyvalue-cloud/id1608902802 ·
+Android https://play.google.com/store/apps/details?id=com.heyvalue.cloud
+
+`C:\heyvalue\ref\build` is READ-ONLY reference. Never modify, build or run anything from it.
+In Stage B, inventory it and record in BRANDING.md (section "Legacy 3.4.2"):
+- What it contains (source tree? built binaries? installer .msi/.exe?)
+- Old values: app name, short name, executable, vendor, domain, rev domain, server URL, colors
+- Old Windows identity: MSI UpgradeCode / ProductCode, shell-extension CLSIDs, registry keys,
+  install folder, config folder (%APPDATA% / %LOCALAPPDATA%), Explorer navigation-pane entry
+  (for an .msi, read properties with PowerShell/WindowsInstaller COM; don't install it)
+- Any custom code changes made back then (diff against upstream v3.4.2 if it is a source tree)
+- Reusable assets (icons, installer images, logos)
+
+Then present a DECISION to Mircea before Stage C — do not choose yourself:
+- (a) **Upgrade path**: reuse the legacy MSI UpgradeCode so installing HeyCloud replaces HeyValueCloud
+  (plus optional migration of the old config folder so accounts/sync folders survive the rename), or
+- (b) **Clean break**: all-new GUIDs; HeyCloud installs separately and users uninstall HeyValueCloud themselves.
+Explain the consequences of each (two clients syncing the same folder is the main risk with (b)).
+Record the decision in BRANDING.md. "HeyValueCloud" must not appear anywhere user-visible in HeyCloud,
+except in migration code/strings that explicitly refer to the old app.
+
+### Windows identity — same for ALL versions
+
+Unless the legacy decision says to reuse specific legacy GUIDs, generate new GUIDs ONCE and reuse them in
+all three branches so installers upgrade each other:
+- MSI upgrade code (`WIN_MSI_UPGRADE_CODE` or equivalent)
+- Every shell-extension / overlay / context-menu / cloud-provider CLSID or GUID
+- Any other GUID found in NEXTCLOUD.cmake, shell_integration/windows, admin/win
+Never reuse a Nextcloud GUID. Record every GUID (name, old value, new value, file) in BRANDING.md.
+The branded client must install and run side by side with the official Nextcloud client without conflicts.
+
+---
+
+## Rules
+
+- Branding changes only in: NEXTCLOUD.cmake (or an OEM theme dir, if supported), theme/, admin/win/,
+  installer resources, shell_integration GUIDs/names, and new files under branding/ and scripts/.
+- Don't change sync logic (src/libsync, src/csync, src/common) unless a task explicitly asks.
+- Replace every user-visible "Nextcloud" name and logo. Keep upstream copyright/license notices (GPL).
+- Keep BRANDING.md current: what changed, where, old → new, and anything still TODO.
+- Small, logical commits on heyvalue/* branches. Commit messages start with `brand:`, `build:`, `compat:` or `docs:`.
+- Never push to `upstream`. Never force-push. Never rewrite heyvalue/* history. Ask before any `git push`.
+- Before saying a build works: actually run it, and report the exact command and the result.
+- Don't install software or change system settings; tell Mircea what is needed instead.
+
+---
+
+## Build & run
+
+```powershell
+powershell -File scripts\build.ps1 -Version 35.0            # configure + build + install
+powershell -File scripts\build.ps1 -Version 35.0 -Clean     # wipe build dir first
+powershell -File scripts\build.ps1 -Version 35.0 -Run       # build, then launch the client
+```
+
+`-Version` is one of `35.0`, `4.0`, `3.17`. The script loads craftenv.ps1 itself if MSVC isn't loaded.
+Dev builds use `-DNEXTCLOUD_DEV=ON` (separate config dir, can run next to an installed client).
+Release/installer builds must NOT use NEXTCLOUD_DEV.
+
+---
+
+## Work stages (Mircea will say "do Stage X")
+
+**Stage A — unbranded baseline (per version).** Build the current branch unmodified with scripts/build.ps1,
+fix environment/script problems only (not source), launch it, confirm the window opens. Report.
+
+**Stage B — branding inventory (35.0, plan only).** Find every place that defines product name, executable,
+icons/logos, colors, URLs (server, help, updater, crash reporter), Windows GUIDs/CLSIDs/upgrade codes,
+installer texts/images, and the server-URL enforcement options. Check whether an OEM theme dir
+(e.g. OEM_THEME_DIR) can keep branding outside upstream files. Write it all to BRANDING.md with a recommended
+approach. Change nothing else.
+
+**Stage C — apply branding (35.0).** Apply the Brand section following BRANDING.md: names, executable,
+icons generated from branding/*.svg, colors, enforced server URL, updater pointed at our update URL
+(configurable via -UpdateUrl), GUIDs per the legacy decision.
+Commit in logical `brand:` commits. Rebuild with -Clean, run, and check: window title, tray icon, About dialog,
+setup wizard (server enforced), Explorer sidebar/navigation entry, Start Menu name.
+
+**Stage D — installer (35.0).** Produce a Windows installer for HeyCloud using Craft packaging
+(`craft --package nextcloud-client` pointed at our source; check `craft --help` and the blueprint for options).
+Branded installer images/texts, no NEXTCLOUD_DEV. Document exact commands in scripts/package.ps1.
+Test: install, run, uninstall; install next to official Nextcloud client.
+
+**Stage E — port to 4.0, then 3.17.** In that version's worktree: Stage A first, then cherry-pick the
+`brand:` commits from heyvalue/35.0, fix conflicts, `compat:` fixes if needed, then Stage C checks and Stage D.
+Same GUIDs everywhere.
+
+---
+
+## Definition of done (per version)
+
+- Clean build + installer produced without NEXTCLOUD_DEV
+- No visible "Nextcloud" name or logo in UI, tray, installer, Start Menu, Explorer integration
+- Setup wizard locked to https://cloud.heyvalue.com, login works
+- Runs side by side with official Nextcloud client
+- BRANDING.md and scripts/ up to date; all work committed on heyvalue/<version>
