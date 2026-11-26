@@ -1,6 +1,7 @@
 # HeyCloud branding — inventory and plan (v35.0.3, branch heyvalue/35.0)
 
-Status: **Stage B (inventory, no changes applied)**. Written 2026-11-26.
+Status: **Stage C in progress on 35.0** (2026-11-26) — see §11 for what is applied, tested and still open.
+Sections 1–7 are the Stage B inventory (upstream line numbers).
 Brand values: see the "Brand" section of CLAUDE.md. Paths are relative to the repo root; line numbers are v35.0.3.
 
 Contents
@@ -11,9 +12,10 @@ Contents
 5. Windows identity (GUIDs, registry, side-by-side)
 6. Installer
 7. Legacy HeyValueCloud 3.4.2 (7.1 source changes, 7.2 what to reuse)
-8. Decisions needed from Mircea
+8. Decisions (D1–D8)
 9. Stage C change list (planned)
 10. TODO / open items
+11. Stage C status (35.0)
 
 ---
 
@@ -187,20 +189,20 @@ Full details and server-side contract: **docs/update-server.md**. Summary:
 
 ### 5.1 GUIDs to replace (identical in all three branches)
 
-New GUIDs are generated **once in Stage C**, after decision D1, and recorded here with old → new.
+GUIDs generated once on 2026-11-26 (Stage C) and used unchanged in heyvalue/35.0, 4.0 and 3.17. Files: NEXTCLOUD.cmake (rows 1–7), CMakeLists.txt (rows 8–10).
 
 | Name | File:line | Upstream (Nextcloud) value | Legacy HeyValueCloud 3.4.2 value | HeyCloud value |
 |---|---|---|---|---|
-| WIN_SHELLEXT_CONTEXT_MENU_GUID | NEXTCLOUD.cmake:130 | {BC6988AB-ACE2-4B81-84DC-DC34F9B24401} | {B0D00039-26C8-4D89-A840-85C56D986170} | TBD (D1) |
-| WIN_SHELLEXT_OVERLAY_GUID_ERROR | NEXTCLOUD.cmake:133 | {E0342B74-7593-4C70-9D61-22F294AAFE05} | {48DBE7FC-EB8B-48E5-8FC2-B2B562163E40} | TBD |
-| WIN_SHELLEXT_OVERLAY_GUID_OK | NEXTCLOUD.cmake:134 | {E1094E94-BE93-4EA2-9639-8475C68F3886} | {0EC387A1-2E5A-46E7-BFF8-13749CD7D536} | TBD |
-| WIN_SHELLEXT_OVERLAY_GUID_OK_SHARED | NEXTCLOUD.cmake:135 | {E243AD85-F71B-496B-B17E-B8091CBE93D2} | {E23F683C-3174-4D14-8A69-727CDB7A9795} | TBD |
-| WIN_SHELLEXT_OVERLAY_GUID_SYNC | NEXTCLOUD.cmake:136 | {E3D6DB20-1D83-4829-B5C9-941B31C0C35A} | {6F80AE1F-6C07-4432-8AC1-2B974973B0B9} | TBD |
-| WIN_SHELLEXT_OVERLAY_GUID_WARNING | NEXTCLOUD.cmake:137 | {E4977F33-F93A-4A0A-9D3C-83DEA0EE8483} | {6BCF014B-A6B1-4D88-B7D5-E09D0A4638C6} | TBD |
-| WIN_MSI_UPGRADE_CODE | NEXTCLOUD.cmake:140 | FD2FCCA9-BB8F-4485-8F70-A0621B84A7F4 | 428A71CC-B73A-49B6-AA18-4CE3B296E0EE | TBD (D1) |
-| CFAPI_SHELLEXT_APPID_REG | CMakeLists.txt:38 | {E314A650-DCA4-416E-974E-18EA37C213EA} | (not in 3.4.2) | new (D4) |
-| CFAPI_SHELLEXT_CUSTOM_STATE_HANDLER_CLASS_ID | CMakeLists.txt:41 | 1E62D59A-6EA4-476C-B707-4A32E88ED822 | (not in 3.4.2) | new (D4) |
-| CFAPI_SHELLEXT_THUMBNAIL_HANDLER_CLASS_ID | CMakeLists.txt:45 | 6FF9B5B6-389F-444A-9FDD-A286C36EA079 | (not in 3.4.2) | new (D4) |
+| WIN_SHELLEXT_CONTEXT_MENU_GUID | NEXTCLOUD.cmake:130 | {BC6988AB-ACE2-4B81-84DC-DC34F9B24401} | {B0D00039-26C8-4D89-A840-85C56D986170} | **{A05BC674-4E70-4347-B819-E2CA21F22AD1}** |
+| WIN_SHELLEXT_OVERLAY_GUID_ERROR | NEXTCLOUD.cmake:133 | {E0342B74-7593-4C70-9D61-22F294AAFE05} | {48DBE7FC-EB8B-48E5-8FC2-B2B562163E40} | **{D36CB9EC-8E8E-47BE-AAE8-A80347DBC69C}** |
+| WIN_SHELLEXT_OVERLAY_GUID_OK | NEXTCLOUD.cmake:134 | {E1094E94-BE93-4EA2-9639-8475C68F3886} | {0EC387A1-2E5A-46E7-BFF8-13749CD7D536} | **{D99541A8-3415-48D8-8CD6-C9518954D468}** |
+| WIN_SHELLEXT_OVERLAY_GUID_OK_SHARED | NEXTCLOUD.cmake:135 | {E243AD85-F71B-496B-B17E-B8091CBE93D2} | {E23F683C-3174-4D14-8A69-727CDB7A9795} | **{9BABAAAF-ED3F-4B49-8313-326415AC90C7}** |
+| WIN_SHELLEXT_OVERLAY_GUID_SYNC | NEXTCLOUD.cmake:136 | {E3D6DB20-1D83-4829-B5C9-941B31C0C35A} | {6F80AE1F-6C07-4432-8AC1-2B974973B0B9} | **{6BC860F3-C395-4970-B751-8A5F6F2A6EDA}** |
+| WIN_SHELLEXT_OVERLAY_GUID_WARNING | NEXTCLOUD.cmake:137 | {E4977F33-F93A-4A0A-9D3C-83DEA0EE8483} | {6BCF014B-A6B1-4D88-B7D5-E09D0A4638C6} | **{5B04ED11-4D06-4B88-BA27-EB237B54355B}** |
+| WIN_MSI_UPGRADE_CODE | NEXTCLOUD.cmake:140 | FD2FCCA9-BB8F-4485-8F70-A0621B84A7F4 | 428A71CC-B73A-49B6-AA18-4CE3B296E0EE | **428A71CC-B73A-49B6-AA18-4CE3B296E0EE** (legacy, D1 = upgrade path) |
+| CFAPI_SHELLEXT_APPID_REG | CMakeLists.txt:38 | {E314A650-DCA4-416E-974E-18EA37C213EA} | (not in 3.4.2) | **{D937E0D8-BA35-4F18-B099-991AD50C06AF}** |
+| CFAPI_SHELLEXT_CUSTOM_STATE_HANDLER_CLASS_ID | CMakeLists.txt:41 | 1E62D59A-6EA4-476C-B707-4A32E88ED822 | (not in 3.4.2) | **658DDBE1-A207-4E9F-B0BD-02C64EFEB45D** |
+| CFAPI_SHELLEXT_THUMBNAIL_HANDLER_CLASS_ID | CMakeLists.txt:45 | 6FF9B5B6-389F-444A-9FDD-A286C36EA079 | (not in 3.4.2) | **28EEE6B2-C31E-4A31-AB22-34B341FF37E0** |
 
 Not to change: MSI ProductCode (new per build, `admin/win/msi/make-msi.bat.in:59`), WiX component GUIDs (`*`),
 Explorer navigation-pane CLSIDs (random per sync folder, `navigationpanehelper.cpp:44`),
@@ -489,3 +491,47 @@ shell-extension DLL version resources (§2.2, `.rc` files in shell_integration/ 
 - Craft blueprints checkout is on branch `local-craft-master-fix`, while CLAUDE.md says `master` carries our fixes — confirm which is current.
 - Verify every option name again on 4.0 and 3.17 before cherry-picking (Stage E).
 - macOS: DEVELOPMENT_TEAM, Sparkle public key (`cmake/modules/MacOSXBundleInfo.plist.in:52-55`) — out of scope for Windows.
+
+## 11. Stage C status (35.0)
+
+### Applied (old → new)
+
+| Area | Where | Change |
+|---|---|---|
+| Names | NEXTCLOUD.cmake | Nextcloud/nextcloud → **HeyCloud/heycloud** (dev: HeyCloudDev/heyclouddev); vendor Nextcloud GmbH → **HeyValue**; domain nextcloud.com → **heyvalue.com**; rev domain → **com.heyvalue.cloud.desktopclient** (D-Bus desktopclient.cloud.heyvalue.com); VFS suffix → **heycloud**; Linux short name → heycloud; Apple team id cleared |
+| Version | NEXTCLOUD.cmake | `MIRALL_VERSION_SUFFIX ""` → "35.0.3" (was "35.0.3daily") |
+| URLs | NEXTCLOUD.cmake | update URL default → https://updates.heyvaluex.com/ (`-UpdateUrl`); help → https://help.heyvalue.com/cloud/ |
+| Server | NEXTCLOUD.cmake | APPLICATION_SERVER_URL → **https://cloud.heyvalue.com** (enforced); WIZARD_HIDE_SIGNUP_BUTTON / WIZARD_HIDE_SELF_HOST_BUTTON → ON |
+| Hard lock (D3) | new `src/gui/serverurllock.h`; `application.cpp`, `wizard/accountwizardcontroller.cpp`, `accountsetupcommandlinemanager.cpp` | build-enforced URL can't be replaced by `--overrideserverurl` or the `overrideServerUrl` config key; wizard and `--serverurl` reject other hosts |
+| Colours | NEXTCLOUD.cmake, theme/Style/Style.qml | #0082c9 → **#FE6540**; wizard selection/radio/info-box blues → orange shades; primary button #2b659a → #c9401a (white text 4.96:1) |
+| Icons | theme/colored/HeyCloud-icon.svg (= branding/logo-square.svg), HeyCloud-w10startmenu.svg (white logo, 18% padding) | tray uses the neutral state icons automatically (branded build) |
+| Start tile | theme/heycloud.VisualElementsManifest.xml, heyclouddev.… | background #FE6540, light text, 70/150 px PNGs |
+| GUIDs | NEXTCLOUD.cmake, CMakeLists.txt | §5.1 (6 shell-ext + 3 CfApi new; UpgradeCode = legacy) |
+| Migration (D1) | NEXTCLOUD.cmake (APPLICATION_LEGACY_NAME/CONFIG_NAME), config.h.in, src/libsync/configfile.h, src/libsync/settings/migration.cpp | upstream unbranded→branded migration now reads `%APPDATA%\HeyValueCloud\heyvaluecloud.cfg`; official Nextcloud config is no longer imported |
+| Sidebar (D4) | src/gui/navigationpanehelper.h | cleanup targets "HeyValueCloud" entries instead of "Nextcloud" |
+| About (D7) | src/libsync/theme.cpp | "Built from Git revision … nextcloud/desktop" line removed; copyright/GPL notices unchanged |
+
+### Tested (build `scripts\build.ps1 -Version 35.0 -NoDev -Clean`, exit 0; client run from C:\heyvalue\build\35.0-install\bin)
+
+| Check | Result |
+|---|---|
+| Window title / icon | "HeyCloud", HeyCloud logo |
+| Setup wizard | "Log in to HeyCloud", server field pre-filled https://cloud.heyvalue.com and not editable, orange Log in button, no Sign up / Self-host, no "Nextcloud" text |
+| `heycloud.exe --overrideserverurl https://example.com` | exit 1, "--overrideserverurl cannot be used: this client only connects to https://cloud.heyvalue.com", nothing saved |
+| `heycloud.exe --userid test --apppassword x --serverurl https://example.com` | exit 1, "serverurl not allowed: this client only connects to https://cloud.heyvalue.com" |
+| `overrideServerUrl=https://example.com` written into heycloud.cfg by hand | ignored, wizard still shows https://cloud.heyvalue.com |
+| Config | `%APPDATA%\HeyCloud\heycloud.cfg`, clientVersion=35.0.3, updateChannel=stable |
+| Installed files | heycloud.exe, heycloudcmd.exe, heycloudsync*.dll, heycloud_csync.dll, heycloud.VisualElementsManifest.xml, visualelements\{70,150}-HeyCloud-w10startmenu.png |
+| Compiled URLs | cloud.heyvalue.com, help.heyvalue.com/cloud/, updates.heyvaluex.com. Remaining nextcloud URLs only in hidden paths: Sign up fallback, Self-host docs link (buttons hidden), try.nextcloud.com placeholder (field never empty) |
+
+### Not yet checked (need a login or the installer)
+
+- Login flow to cloud.heyvalue.com (needs an account), tray icon after login, About dialog (Settings), Explorer sidebar entry.
+- Start Menu name/tile and Explorer integration (needs the Stage D MSI).
+- Legacy migration with a real HeyValueCloud 3.4.2 config (Stage D Windows Sandbox test).
+
+### Open
+
+- URL scheme `nc` → `heycloud` (D4) **on hold**: Nextcloud's web UI opens "Edit locally" via `nc://open/…` (server side), so a `heycloud://` scheme would break that feature for HeyCloud users. Waiting for Mircea.
+- Shell-extension DLL version resources still say "Nextcloud GmbH" (file Properties → Details) — not decided.
+- `.clang-format` needs clang-format ≥ 21 (`EnumTrailingComma`); the pre-commit hook installed by CMake fails with the 20.1.7 available here. C++ commits pending Mircea's decision.
