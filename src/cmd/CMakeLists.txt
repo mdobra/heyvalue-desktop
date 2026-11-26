@@ -40,6 +40,12 @@ if(NOT BUILD_LIBRARIES_ONLY)
 
   target_compile_definitions(nextcloudcmd PRIVATE QT_NO_KEYWORDS)
 
+  if(WIN32)
+    # HeyCloud: same Windows version information as the GUI client (company, copyright, version)
+    configure_file(${CMAKE_SOURCE_DIR}/src/gui/version.rc.in ${CMAKE_CURRENT_BINARY_DIR}/version.rc @ONLY)
+    target_sources(nextcloudcmd PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/version.rc)
+  endif()
+
   if(BUILD_GUI)
     # Account provisioning mode (--userid/--serverurl/...) reuses
     # AccountManager/FolderMan/AccountSetupCommandLineManager from the GUI
