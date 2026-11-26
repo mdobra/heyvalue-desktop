@@ -50,9 +50,12 @@ APPLICATION_SHORTNAME       = HeyCloud
 APPLICATION_EXECUTABLE      = heycloud
 APPLICATION_VENDOR          = HeyValue
 APPLICATION_DOMAIN          = heyvalue.com
-APPLICATION_REV_DOMAIN      = com.heyvalue.cloud.desktopclient   (confirm vs legacy build, see below)
-APPLICATION_SERVER_URL      = https://cloud.heyvalue.com
-Primary color               = #eb6130   (logo fill, confirmed by Mircea)
+APPLICATION_REV_DOMAIN      = com.heyvalue.cloud.desktopclient   (decided D8; legacy was com.heyvaluecloud.desktopclient)
+APPLICATION_SERVER_URL      = https://cloud.heyvalue.com   (hard lock, D3)
+APPLICATION_HELP_URL        = https://help.heyvalue.com/cloud/   (D6)
+Version suffix              = none (plain 35.0.3, MIRALL_VERSION_SUFFIX "")
+Brand / UI color            = #FE6540   (decided by Mircea 2026-11-26; also Start-menu tile background)
+Logo artwork color          = #eb6130   (fill inside branding/logo.svg — artwork unchanged)
 Logo (color)                = branding/logo.svg
 Logo (white / monochrome)   = branding/logo-white.svg   (tray icon, dark backgrounds)
 Logo (square, padded)       = branding/logo-square.svg  (source for app/tray icons; 8% transparent padding)
@@ -120,6 +123,14 @@ Explain the consequences of each (two clients syncing the same folder is the mai
 Record the decision in BRANDING.md. "HeyValueCloud" must not appear anywhere user-visible in HeyCloud,
 except in migration code/strings that explicitly refer to the old app.
 
+**DECIDED (Mircea, 2026-11-26) — see BRANDING.md §8 for D1–D8:**
+- D1 = (a) upgrade path: MSI UpgradeCode = legacy `{428A71CC-B73A-49B6-AA18-4CE3B296E0EE}`; account migration
+  (upstream unbranded→branded migration) pointed at HeyValueCloud (`%APPDATA%\HeyValueCloud\heyvaluecloud.cfg`).
+  All other GUIDs are new (same in all three branches).
+- D2 = MSI with WiX (in-tree admin/win/msi). D2b = legacy S3 feed: do NOT change it; see the feed switch
+  checklist in docs/update-server.md. D3 = hard server lock. D4 = side-by-side fixes. D5 = hide Sign up + Self-host.
+  D6 = help URL above. D7 = hide the git revision in About; keep all copyright/GPL notices and links. D8 = rev domain above.
+
 ### Windows identity — same for ALL versions
 
 Unless the legacy decision says to reuse specific legacy GUIDs, generate new GUIDs ONCE and reuse them in
@@ -139,7 +150,8 @@ The branded client must install and run side by side with the official Nextcloud
 - Don't change sync logic (src/libsync, src/csync, src/common) unless a task explicitly asks.
 - Replace every user-visible "Nextcloud" name and logo. Keep upstream copyright/license notices (GPL).
 - Keep BRANDING.md current: what changed, where, old → new, and anything still TODO.
-- Small, logical commits on heyvalue/* branches. Commit messages start with `brand:`, `build:`, `compat:` or `docs:`.
+- Small, logical commits on heyvalue/* branches. Commit messages start with `brand:`, `build:`, `compat:`, `docs:`,
+  `lock:` (hard server-URL lock, D3) or `sidebyside:` (coexistence with the official client, D4).
 - Never push to `upstream`. Never force-push. Never rewrite heyvalue/* history. Ask before any `git push`.
 - Before saying a build works: actually run it, and report the exact command and the result.
 - Don't install software or change system settings; tell Mircea what is needed instead.
@@ -189,6 +201,14 @@ Setup wizard / login screen checklist (the unbranded 35.0 build shows "Server ad
 (`craft --package nextcloud-client` pointed at our source; check `craft --help` and the blueprint for options).
 Branded installer images/texts, no NEXTCLOUD_DEV. Document exact commands in scripts/package.ps1.
 Test: install, run, uninstall; install next to official Nextcloud client.
+Decided: MSI via WiX v3 (in-tree admin/win/msi, `BUILD_WIN_MSI=ON` + make-msi.bat); Craft only builds/collects.
+Also in Stage D:
+- Fix the legacy restart gap: when upgrading from HeyValueCloud, remove the old `heyvaluecloud` autostart entry
+  (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run\HeyValueCloud`), add the HeyCloud autostart, and launch
+  HeyCloud after the install.
+- Block the install cleanly (clear message, no half install) on unsupported Windows versions.
+- Windows Sandbox test: install the 3.4.2 MSI → log in and sync → install the HeyCloud MSI →
+  account and sync folder preserved, HeyValueCloud removed, HeyCloud running.
 
 **Stage E — port to 4.0, then 3.17.** In that version's worktree: Stage A first, then cherry-pick the
 `brand:` commits from heyvalue/35.0, fix conflicts, `compat:` fixes if needed, then Stage C checks and Stage D.

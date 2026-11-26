@@ -222,3 +222,24 @@ to S3 + Authenticode signature on our MSI (shown by Windows/UAC, not checked by 
 - Only publish a HeyCloud MSI in this feed if D1 = (a) (same UpgradeCode). With (b) it would install HeyCloud next
   to HeyValueCloud → two clients syncing the same folder.
 - Keep this object online for as long as HeyValueCloud installs may exist.
+
+## 8. Legacy feed switch checklist (decision D2b)
+
+Mircea controls the S3 bucket. **Do not change `heyvaluecloud.rss` until every item below is checked.**
+Replacing it is the moment every legacy Windows client starts downloading HeyCloud.
+
+- [ ] **MSI signed**: the HeyCloud MSI (and the binaries inside) carry a valid Authenticode signature
+      (`Get-AuthenticodeSignature HeyCloud-<ver>-x64.msi` → Status `Valid`). The client does no other check.
+- [ ] **Sandbox upgrade test passed** (CLAUDE.md Stage D): Windows Sandbox → install
+      `HeyValueCloud-3.4.2-Win64-x64.msi` → log in to cloud.heyvalue.com and sync a folder → let the **3.4.2
+      updater** pick up the new XML from a test copy of the feed (env `OCC_UPDATE_URL` or a test object) and install
+      the HeyCloud MSI → HeyValueCloud removed, account and sync folder preserved in HeyCloud, no re-download of files.
+- [ ] **Restart gap fixed** (CLAUDE.md Stage D): after the upgrade the old autostart entry
+      (`HKCU\…\Run\HeyValueCloud`) is gone, HeyCloud's autostart is set, and HeyCloud starts by itself.
+- [ ] **Download page live**: the `<web>` URL in the XML returns 200 and describes HeyCloud.
+- [ ] **Test request with query params returns 200**: e.g.
+      `curl -s -o NUL -w "%{http_code} %{content_type}\n" "https://eitpmdvpblcfsr.s3-us-west-1.amazonaws.com/public/deployments/updates/<test-object>?version=.20220531&platform=win32&osRelease=windows&osVersion=10&kernelVersion=10.0.19045&oem=HeyValueCloud&buildArch=x86_64&currentArch=x86_64&versionsuffix=daily&channel=beta&updatesegment=42&msi=true"`
+      → `200`, body = the XML (test on a separate object key first, then the real one right after the switch).
+- [ ] `<downloadurl>` returns 200 for the MSI (no query string, ends in `.msi`), size matches the signed MSI.
+- [ ] `<version>` equals the MSI's real 4-part ProductVersion.
+- [ ] Rollback ready: a copy of today's `heyvaluecloud.rss` saved, to restore if something goes wrong.

@@ -45,7 +45,7 @@ Contents
 | APPLICATION_DOMAIN | 20 | nextcloud.com | **heyvalue.com** | no |
 | APPLICATION_VENDOR | 21 | Nextcloud GmbH | **HeyValue** | no |
 | APPLICATION_UPDATE_URL | 22 | https://updates.nextcloud.org/client/ | **https://updates.heyvaluex.com/** (cache; build.ps1 `-UpdateUrl`) | yes |
-| APPLICATION_HELP_URL | 23 | "" → falls back to docs.nextcloud.com (`theme.cpp:493-500`) | **TODO URL** (must be non-empty) | yes |
+| APPLICATION_HELP_URL | 23 | "" → falls back to docs.nextcloud.com (`theme.cpp:493-500`) | **https://help.heyvalue.com/cloud/** | yes |
 | APPLICATION_SERVER_URL | 82 | "" | **https://cloud.heyvalue.com** | yes |
 | APPLICATION_SERVER_URL_ENFORCE | 83 | ON | ON (keep) | no |
 | APPLICATION_REV_DOMAIN | 84 | com.nextcloud.desktopclient | **com.heyvalue.cloud.desktopclient** (legacy: com.heyvaluecloud.desktopclient, D8) | no |
@@ -57,8 +57,8 @@ Contents
 | WIN_SETUP_BITMAP_PATH | 98 | admin/win/nsi | keep (NSIS legacy, unused) | no |
 | BUILD_UPDATER | 106 | ON | ON | yes |
 | WITH_PROVIDERS | 108 | ON | unused in v35 src (no effect) | yes |
-| NEXTCLOUD_BACKGROUND_COLOR | 120 | #0082c9 | **#eb6130** | yes |
-| APPLICATION_WIZARD_HEADER_BACKGROUND_COLOR | 121 | = background color | #eb6130 | yes |
+| NEXTCLOUD_BACKGROUND_COLOR | 120 | #0082c9 | **#FE6540** | yes |
+| APPLICATION_WIZARD_HEADER_BACKGROUND_COLOR | 121 | = background color | #FE6540 | yes |
 | APPLICATION_WIZARD_HEADER_TITLE_COLOR | 122 | #ffffff | #ffffff | yes |
 | Windows GUIDs + WIN_MSI_UPGRADE_CODE | 130-140 | Nextcloud GUIDs | new or legacy, see §5 / §8 D1 | no |
 
@@ -372,7 +372,24 @@ key; the `sparkle:dsaSignature` in our current feed cannot verify — unless the
 | Installer bitmaps | Only as a style hint (orange panel); new ones will carry the logo/wordmark |
 | Update feed URL (S3 .rss) | Not as HeyCloud's URL. Legacy Windows clients **can** be upgraded through it, but only after its content is replaced by an `<owncloudclient>` XML (today it serves Sparkle RSS, which Windows can't parse) — D1, D2b, docs/update-server.md §7 |
 
-## 8. Decisions needed from Mircea (before Stage C)
+## 8. Decisions (decided by Mircea on 2026-11-26; options kept below for reference)
+
+| # | Decision |
+|---|---|
+| D1 | **(a) upgrade path.** WIN_MSI_UPGRADE_CODE = legacy `428A71CC-B73A-49B6-AA18-4CE3B296E0EE`. Account migration (upstream unbranded→branded) pointed at HeyValueCloud. All other GUIDs new. |
+| D2 | **MSI with WiX v3** (in-tree admin/win/msi). WiX Toolset 3.14.1.8722 installed by Mircea. |
+| D2b | Mircea controls the S3 bucket. **Feed is not changed now** — see the feed switch checklist (docs/update-server.md §8). |
+| D3 | **Hard lock** (`lock:` commits). |
+| D4 | **Yes** (`sidebyside:` commits). |
+| D5 | **Hide** Sign up and Self-host. |
+| D6 | Help URL **https://help.heyvalue.com/cloud/** |
+| D7 | **Hide** the git revision in About; keep all copyright/GPL notices and links. |
+| D8 | Rev domain **com.heyvalue.cloud.desktopclient** |
+| Colour | Brand/UI colour **#FE6540** (replaces #eb6130 as UI colour; logo artwork keeps its own fill). Start-menu tile background = #FE6540. |
+| Version | Suffix cleared → plain "35.0.3" (`MIRALL_VERSION_SUFFIX ""` in NEXTCLOUD.cmake, read before VERSION.cmake). |
+| Open | Shell-extension DLL version resources (`.rc`, "Nextcloud GmbH") — not decided, left unchanged. |
+
+### Options as presented
 
 **D1 — Legacy HeyValueCloud: upgrade path or clean break?**
 
