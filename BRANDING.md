@@ -504,7 +504,9 @@ shell-extension DLL version resources (§2.2, `.rc` files in shell_integration/ 
 | Server | NEXTCLOUD.cmake | APPLICATION_SERVER_URL → **https://cloud.heyvalue.com** (enforced); WIZARD_HIDE_SIGNUP_BUTTON / WIZARD_HIDE_SELF_HOST_BUTTON → ON |
 | Hard lock (D3) | new `src/gui/serverurllock.h`; `application.cpp`, `wizard/accountwizardcontroller.cpp`, `accountsetupcommandlinemanager.cpp` | build-enforced URL can't be replaced by `--overrideserverurl` or the `overrideServerUrl` config key; wizard and `--serverurl` reject other hosts |
 | Colours | NEXTCLOUD.cmake, theme/Style/Style.qml | #0082c9 → **#FE6540**; wizard selection/radio/info-box blues → orange shades; primary button #2b659a → #c9401a (white text 4.96:1) |
-| Icons | theme/colored/HeyCloud-icon.svg (= branding/logo-square.svg), HeyCloud-w10startmenu.svg (white logo, 18% padding) | tray uses the neutral state icons automatically (branded build) |
+| Icons | theme/colored/HeyCloud-icon.svg (= branding/logo-square.svg), HeyCloud-w10startmenu.svg (white logo, 18% padding) | app icon + Start tile |
+| Tray / state icons | theme/{colored,white,black}/heycloud/state-*.svg, src/gui/CMakeLists.txt (STATE_SUBDIR heycloud/) | idle = HeyCloud logo + check badge, paused = grey logo + pause, offline = grey logo; sync/warning/error/info = neutral symbols (was: neutral green check when idle) |
+| File properties | src/gui/version.rc.in, shell-extension .rc files | Company HeyValue, copyright "HeyCloud © HeyValue. Based on Nextcloud, GPL-2.0-or-later" |
 | Start tile | theme/heycloud.VisualElementsManifest.xml, heyclouddev.… | background #FE6540, light text, 70/150 px PNGs |
 | GUIDs | NEXTCLOUD.cmake, CMakeLists.txt | §5.1 (6 shell-ext + 3 CfApi new; UpgradeCode = legacy) |
 | Migration (D1) | NEXTCLOUD.cmake (APPLICATION_LEGACY_NAME/CONFIG_NAME), config.h.in, src/libsync/configfile.h, src/libsync/settings/migration.cpp | upstream unbranded→branded migration now reads `%APPDATA%\HeyValueCloud\heyvaluecloud.cfg`; official Nextcloud config is no longer imported |
@@ -526,7 +528,7 @@ shell-extension DLL version resources (§2.2, `.rc` files in shell_integration/ 
 
 ### Not yet checked (need a login or the installer)
 
-- Login flow to cloud.heyvalue.com (needs an account), tray icon after login, About dialog (Settings), Explorer sidebar entry.
+- Login to cloud.heyvalue.com: **OK** (tested by Mircea, 2026-11-26). Still to check after the tray-icon change: tray icon when idle, About dialog, Explorer sidebar entry.
 - Start Menu name/tile and Explorer integration (needs the Stage D MSI).
 - Legacy migration with a real HeyValueCloud 3.4.2 config (Stage D Windows Sandbox test).
 
