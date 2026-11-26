@@ -1,5 +1,8 @@
 #include "winresrc.h"
 
+// UTF-8 source (configure_file output): needed for the copyright sign below
+#pragma code_page(65001)
+
 #define VER_FILEVERSION             @MIRALL_VERSION_MAJOR@,@MIRALL_VERSION_MINOR@,@MIRALL_VERSION_PATCH@,@MIRALL_VERSION_BUILD@
 #define VER_FILEVERSION_STR         "@MIRALL_VERSION_MAJOR@.@MIRALL_VERSION_MINOR@.@MIRALL_VERSION_PATCH@.@MIRALL_VERSION_BUILD@\0"
 
@@ -8,7 +11,7 @@
 
 #define VER_PRODUCTNAME_STR         "@APPLICATION_NAME@"
 #define VER_COMPANYNAME_STR         "@APPLICATION_VENDOR@"
-#define VER_COPYRIGHT_STR           "(c) @MIRALL_VERSION_YEAR@"
+#define VER_COPYRIGHT_STR           "@APPLICATION_NAME@ © @APPLICATION_VENDOR@. Based on Nextcloud, GPL-2.0-or-later"
 
 VS_VERSION_INFO VERSIONINFO
 FILEVERSION    VER_FILEVERSION
