@@ -20,6 +20,9 @@ endif()
 set(STATE_SUBDIR "")
 if(APPLICATION_NAME STREQUAL "Nextcloud" OR APPLICATION_NAME STREQUAL "NextcloudDev")
     set(STATE_SUBDIR "nextcloud/")
+elseif(APPLICATION_NAME STREQUAL "HeyCloud" OR APPLICATION_NAME STREQUAL "HeyCloudDev")
+    # HeyCloud tray/state icons with the HeyCloud logo (theme/*/heycloud/)
+    set(STATE_SUBDIR "heycloud/")
 endif()
 
 # Embed the call-notification ringtone only on platforms that actually play
