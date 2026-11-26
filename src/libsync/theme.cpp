@@ -706,7 +706,8 @@ QString Theme::aboutDetails() const
     devString += tr("<p>This release was supplied by %1.</p>")
               .arg(APPLICATION_VENDOR);
 
-    devString += gitSHA1();
+    // HeyCloud (decision D7): no "Built from Git revision ... github.com/nextcloud/desktop" line.
+    // Copyright and licence notices are kept (legal notice dialog).
 
     return devString;
 }
