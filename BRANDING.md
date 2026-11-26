@@ -532,6 +532,6 @@ shell-extension DLL version resources (§2.2, `.rc` files in shell_integration/ 
 
 ### Open
 
-- URL scheme `nc` → `heycloud` (D4) **on hold**: Nextcloud's web UI opens "Edit locally" via `nc://open/…` (server side), so a `heycloud://` scheme would break that feature for HeyCloud users. Waiting for Mircea.
+- URL scheme: **stays `nc`** (Mircea, 2026-11-26). Nextcloud's web UI opens "Edit locally" via `nc://open/…`; `heycloud://` would break that. Accepted trade-off: on a PC with both clients, `nc://` goes to the last one registered, and uninstalling either removes the registration.
 - Shell-extension DLL version resources still say "Nextcloud GmbH" (file Properties → Details) — not decided.
-- `.clang-format` needs clang-format ≥ 21 (`EnumTrailingComma`); the pre-commit hook installed by CMake fails with the 20.1.7 available here. C++ commits pending Mircea's decision.
+- `.clang-format` needs clang-format ≥ 21 (`EnumTrailingComma`); the pre-commit hook installed by CMake fails with 20.1.7. The 4 Stage C C++ commits were made with `--no-verify` (approved by Mircea once; lines checked with clang-format 20). Future C++ commits: ask again, or install clang-format ≥ 21.
