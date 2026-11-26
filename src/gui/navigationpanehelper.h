@@ -7,6 +7,8 @@
 #ifndef NAVIGATIONPANEHELPER_H
 #define NAVIGATIONPANEHELPER_H
 
+#include "config.h"
+
 #include <QObject>
 #include <QTimer>
 
@@ -31,7 +33,12 @@ private:
     FolderMan *_folderMan;
     bool _showInExplorerNavigationPane;
     QTimer _updateCloudStorageRegistryTimer;
+#ifdef APPLICATION_LEGACY_NAME
+    // HeyCloud: clean up the legacy product's sidebar entries, never the official Nextcloud client's
+    static constexpr char unbrandedApplicationName[] = APPLICATION_LEGACY_NAME;
+#else
     static constexpr char unbrandedApplicationName[] = "Nextcloud";
+#endif
 };
 
 } // namespace OCC
