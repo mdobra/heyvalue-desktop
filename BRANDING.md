@@ -10,7 +10,7 @@ Contents
 4. Updater
 5. Windows identity (GUIDs, registry, side-by-side)
 6. Installer
-7. Legacy HeyValueCloud 3.4.2
+7. Legacy HeyValueCloud 3.4.2 (7.1 source changes, 7.2 what to reuse)
 8. Decisions needed from Mircea
 9. Stage C change list (planned)
 10. TODO / open items
@@ -48,7 +48,7 @@ Contents
 | APPLICATION_HELP_URL | 23 | "" → falls back to docs.nextcloud.com (`theme.cpp:493-500`) | **TODO URL** (must be non-empty) | yes |
 | APPLICATION_SERVER_URL | 82 | "" | **https://cloud.heyvalue.com** | yes |
 | APPLICATION_SERVER_URL_ENFORCE | 83 | ON | ON (keep) | no |
-| APPLICATION_REV_DOMAIN | 84 | com.nextcloud.desktopclient | **com.heyvalue.cloud.desktopclient** (see §7, legacy unknown) | no |
+| APPLICATION_REV_DOMAIN | 84 | com.nextcloud.desktopclient | **com.heyvalue.cloud.desktopclient** (legacy: com.heyvaluecloud.desktopclient, D8) | no |
 | APPLICATION_REV_DOMAIN_DBUS | 85 | desktopclient.nextcloud.com | desktopclient.cloud.heyvalue.com | no |
 | DEVELOPMENT_TEAM | 86 | NKUJUXUJ3B (Apple) | n/a on Windows; clear/TODO for macOS | yes |
 | APPLICATION_VIRTUALFILE_SUFFIX | 87 | nextcloud | **heycloud** | yes |
@@ -249,26 +249,28 @@ Note: Windows honours only ~15 overlay handlers in total; with both clients inst
 
 ## 7. Legacy HeyValueCloud 3.4.2 (C:\heyvalue\ref\build, read-only)
 
-**Contents:** installers only, no source tree.
-- `HeyValueCloud-3.4.2-Win64-x64.msi` (99,975,168 bytes) — WiX 3.11.2.4516, built 2022-05-31, git rev b0791e5,
-  "HeyValueCloud 3.4.2daily-Win64 (build 20220531)".
-- `HeyValueCloud-3.4.2-qt5.15.2-0git.pkg` (104,574,408 bytes) — macOS installer (not inspected in depth; 7-Zip
-  could not open its payload).
-- Build scripts: `C:\heyvalue\ref\client-building` (Qt5-era, built from github.com/mdobra/heyvalue-desktop).
-  The 3.4.2 branding commits are **not** in this repo (origin has only `master`, `stable-3.15`, `stable-4.0`, all
-  upstream mirrors), so a source diff against upstream v3.4.2 is not possible.
-
-Inspected read-only via the WindowsInstaller COM API (OpenDatabase mode 0). The embedded CAB could not be
-extracted with Craft's 7-Zip, so the binary itself (server URL, colours compiled in) was not inspected.
+**Reference material (all read-only):**
+- `C:\heyvalue\ref\build\HeyValueCloud-3.4.2-Win64-x64.msi` (99,975,168 bytes) — WiX 3.11.2.4516, built 2022-05-31,
+  git rev b0791e5, "HeyValueCloud 3.4.2daily-Win64 (build 20220531)". Tables read via WindowsInstaller COM (read-only).
+- `C:\heyvalue\ref\build\HeyValueCloud-3.4.2-qt5.15.2-0git.pkg` (104,574,408 bytes) — macOS installer (payload not readable with 7-Zip).
+- `C:\heyvalue\ref\src-3.4.2\desktop` — the modified 3.4.2 source tree (no `.git`; `.tag` = b0791e51ce, = upstream tag v3.4.2).
+- `C:\heyvalue\ref\src-3.4.2\msi` — files extracted from the 3.4.2 MSI (`PFiles\HeyValueCloud\…`).
+- `C:\heyvalue\ref\upstream-3.4.2` — detached git worktree of upstream tag v3.4.2 (created 2026-11-26 for the diff).
+- `C:\heyvalue\ref\client-building` — Qt5-era build scripts (built from github.com/mdobra/heyvalue-desktop; those
+  branding commits were never pushed, origin has only upstream mirrors).
 
 | Item | Legacy value |
 |---|---|
 | App name / ProductName / Manufacturer | HeyValueCloud / HeyValueCloud / **HeyValueCloud** (vendor = name) |
 | Short name / executable | HeyValueCloud / **heyvaluecloud.exe** (+ heyvaluecloudcmd.exe, heyvaluecloudsync.dll …) |
 | Domain (ARPHELPLINK / ARPURLINFOABOUT) | https://heyvaluecloud.com/ |
-| Rev domain (bundle id) | unknown (mac .pkg not readable; mobile apps use com.heyvalue.cloud) |
-| Server URL, colours | unknown (inside the exe; not extracted) |
-| Updater | built with `BUILD_UPDATER=OFF` (client-building `defaults.inc.bat:101`); MSI still has `SKIPAUTOUPDATE` |
+| Rev domain (= macOS bundle id) | **com.heyvaluecloud.desktopclient** (Linux id `com.heyvaluecloud.desktopclient.heyvaluecloud`) |
+| Server URL (enforced) | **https://cloud.heyvalue.com/** (confirmed in heyvaluecloudsync.dll) |
+| Help URL | https://www.heyvalue.com/privacy-policy |
+| Colours | NEXTCLOUD_BACKGROUND_COLOR **#FE6540**; Start-tile background #151e3d (navy); icon orange #eb6130 |
+| Virtual file suffix | .heyvaluecloud |
+| **Updater** | **compiled in and active** (NSISUpdater present in heyvaluecloud.exe, so the build overrode `BUILD_UPDATER=ON`). Compiled update URL: **https://eitpmdvpblcfsr.s3-us-west-1.amazonaws.com/public/deployments/updates/heyvaluecloud.rss** (passed via `-D`; NEXTCLOUD.cmake in the tree says https://cloud.heyvalue.com/cloud-download/). MSI property SKIPAUTOUPDATE=0 by default. |
+| Code signing | binaries Authenticode-signed with a Sectigo EV code-signing certificate (chain names only; no secrets inspected) |
 | ProductVersion | 3.4.2.20220531 |
 | **MSI UpgradeCode** | **{428A71CC-B73A-49B6-AA18-4CE3B296E0EE}** (Upgrade table: VersionMin 0, attributes 257) |
 | MSI ProductCode | {D71D3A86-7EBA-4DF3-8091-EBF1D4CB591E} |
@@ -279,9 +281,93 @@ extracted with Craft's 7-Zip, so the binary itself (server URL, colours compiled
 | Context menu CLSID | {B0D00039-26C8-4D89-A840-85C56D986170} "HeyValueCloud context menu handler", `AllFileSystemObjects\shellex\ContextMenuHandlers\HeyValueCloudContextMenuHandler` |
 | Overlay CLSIDs | Error {48DBE7FC-EB8B-48E5-8FC2-B2B562163E40}, OK {0EC387A1-2E5A-46E7-BFF8-13749CD7D536}, OKShared {E23F683C-3174-4D14-8A69-727CDB7A9795}, Sync {6F80AE1F-6C07-4432-8AC1-2B974973B0B9}, Warning {6BCF014B-A6B1-4D88-B7D5-E09D0A4638C6}; names "HeyValueCloudError" etc. |
 | Explorer navigation pane | created at runtime; MSI custom action `RemoveNavigationPaneEntries "HeyValueCloud"` on uninstall |
-| Config folder (inferred from 3.4.x code) | `%APPDATA%\HeyValueCloud\heyvaluecloud.cfg` (+ sync journals `.sync_*.db` inside each sync folder) |
+| Config folder | `%APPDATA%\HeyValueCloud\heyvaluecloud.cfg` (3.4.2 `configfile.cpp:319-340`: AppDataLocation + app name; sync journals `.sync_*.db` inside each sync folder) |
+| Credentials | Windows Credential Manager, keychain service name = app name "HeyValueCloud" |
 | Legacy NSIS uninstall lookup | `HKLM\…\Uninstall\HeyValueCloud` (ExecNsisUninstaller custom action) |
-| Reusable assets | `HeyValueCloud.ico`, `150-/70-HeyValueCloud-w10startmenu.png`, `heyvaluecloud.VisualElementsManifest.xml` (inside the CAB, not extracted). New HeyCloud assets come from branding/*.svg instead. |
+| Installed files (extracted MSI) | `heyvaluecloud.exe`, `heyvaluecloudcmd.exe`, `heyvaluecloudsync.dll`, `heyvaluecloudsync_vfs_cfapi.dll`, `heyvaluecloudsync_vfs_suffix.dll`, `heyvaluecloud_csync.dll`, `HeyValueCloud.ico`, `heyvaluecloud.VisualElementsManifest.xml`, `visualelements\{70,150}-HeyValueCloud-w10startmenu.png`, `shellext\NCContextMenu.dll`, `shellext\NCOverlays.dll`, `qt.conf`, `sync-exclude.lst` (identical to upstream). No .cfg ships in the MSI. |
+
+### 7.1 Legacy 3.4.2 source changes (diff of src-3.4.2\desktop vs upstream v3.4.2)
+
+Compared with line endings normalised, ignoring `build/` and `.git`: 52 modified, 56 added, 4 removed files.
+Most added files are generated PNGs and helper scripts. Every change, by area:
+
+**Branding values — `NEXTCLOUD.cmake`**
+| Setting | Upstream 3.4.2 | Legacy | Why |
+|---|---|---|---|
+| APPLICATION_NAME / SHORTNAME | Nextcloud | HeyValueCloud | product name |
+| APPLICATION_EXECUTABLE | nextcloud | heyvaluecloud | exe / dll names, config file name |
+| APPLICATION_DOMAIN | nextcloud.com | heyvaluecloud.com | MSI ARP links |
+| APPLICATION_VENDOR | Nextcloud GmbH | HeyValueCloud | publisher, registry keys |
+| APPLICATION_UPDATE_URL | updates.nextcloud.org/client/ | https://cloud.heyvalue.com/cloud-download/ in the file, **but the shipped binary uses the S3 `heyvaluecloud.rss` URL** (§7 table) | own update feed |
+| APPLICATION_HELP_URL | "" | https://www.heyvalue.com/privacy-policy | Help menu → privacy policy (the conflict-help link becomes `…/privacy-policyconflicts.html`, broken) |
+| APPLICATION_ICON_NAME | Nextcloud | HeyValueCloud | icon file names |
+| APPLICATION_SERVER_URL | "" | https://cloud.heyvalue.com/ | pre-filled server |
+| APPLICATION_SERVER_URL_ENFORCE | ON | ON (unchanged) | lock |
+| APPLICATION_REV_DOMAIN | com.nextcloud.desktopclient | com.heyvaluecloud.desktopclient | macOS bundle id |
+| APPLICATION_VIRTUALFILE_SUFFIX | nextcloud | heyvaluecloud | placeholder suffix |
+| LINUX_PACKAGE_SHORTNAME | nextcloud | heyvaluecloud | — |
+| APPLICATION_LOGIN_WITH_SYSTEM_USERNAME | — | OFF (added) | not referenced by 3.4.2 code (no effect) |
+| WITH_PROVIDERS | ON | OFF | hide the "providers" sign-up list |
+| BUILD_UPDATER | OFF (file) | OFF in the file, but the shipped exe contains the updater → overridden on the command line | — |
+| NEXTCLOUD_BACKGROUND_COLOR | #0082c9 | #FE6540 | brand colour |
+| Windows GUIDs | Nextcloud's | 6 new shell-extension CLSIDs + new UpgradeCode (old lines kept as comments) | side-by-side / own identity |
+
+`NEXTCLOUD.cmake.bak` is an untouched copy of upstream.
+
+**Server URL lock:** only the upstream mechanism (APPLICATION_SERVER_URL + ENFORCE ON → read-only field).
+No code changes. The wizard still contained Nextcloud links: the exe has https://nextcloud.com/register,
+https://try.nextcloud.com and the docs.nextcloud.com install link.
+
+**Code changes (3 files):**
+| File | Change | Why (inferred) |
+|---|---|---|
+| `src/gui/legalnotice.cpp` | **Removed the "Copyright 2017-2021 Nextcloud GmbH / 2012-2021 ownCloud GmbH" and GPL licence text** from the Legal notice dialog; links made non-clickable | hide upstream branding. **Not to be repeated:** GPL requires keeping copyright/licence notices (CLAUDE.md rule). |
+| `src/gui/generalsettings.cpp` | About label: `setOpenExternalLinks(true)` commented out | links in About not clickable |
+| `src/libsync/theme.cpp` | `aboutDetails()`: `gitSHA1()` commented out | hide the "built from Git revision … on GitHub nextcloud/desktop" line |
+
+**Theme / UI assets:**
+- New icons `theme/colored/HeyValueCloud-icon.svg`, `HeyValueCloud-w10startmenu.svg`, `HeyValueCloud-sidebar.svg`,
+  `HeyValue-icon.svg`, `wizard-heyvaluecloud.svg` — all the **same hand logo** as `branding/logo.svg`
+  (viewBox 253.29×250.79, #eb6130 + #666666/#ffffff).
+- Upstream Nextcloud icons overwritten with the logo: `Nextcloud-icon.svg`, `Nextcloud-sidebar.svg`,
+  `Nextcloud-w10startmenu.svg`, `icons/Nextcloud-icon-win-folder.svg`, `wizard_logo.svg` (white version),
+  `wizard-nextcloud.svg` (colored/black/white), wizard-files/groupware/talk PNGs.
+- `theme/{colored,black,white}/state-offline.svg` replaced by the full logo (the offline tray icon became the logo).
+- `theme/colored/folder.svg`, `theme/white/folder.svg`, `theme/network.svg`, `theme/settings.svg` modified; `theme/external.svg` added.
+- `theme/heyvaluecloud.VisualElementsManifest.xml` added (BackgroundColor #151e3d, ForegroundText light, logo PNGs).
+- PNGs rendered by hand: `theme/*/batch.bat` (Inkscape commands) and `src/gui/convert.exe` (ImageMagick, binary).
+  `theme.qrc` (generated in 3.4.2) was hand-edited to point at `HeyValueCloud-icon*` (`theme.qrc.bak` = original).
+- `theme/Style/Style.qml` is an **older upstream version** (missing error-box colours, user-status and
+  unified-search constants), not a branding change — probably copied from an older checkout by mistake.
+
+**Installer (Windows):** only `admin/win/msi/gui/banner.bmp` (493×58, plain white) and `dialog.bmp` (493×314,
+orange #dd7c0c panel on the left, no logo). No .wxs changes; WiX templates picked up the CMake values.
+
+**macOS:** no source changes beyond the bundle id via APPLICATION_REV_DOMAIN. `admin/osx/sign_app.sh`,
+`sign_dmg.sh`, `QtWebEngineProcess.entitlements` and the Sparkle key `admin/osx/sparkle/dsa_pub.pem`
+(`SUPublicDSAKeyFile`) are upstream's, unchanged. So legacy macOS clients would only accept Sparkle updates signed
+with Nextcloud's DSA key — **we cannot auto-update legacy macOS clients**.
+
+**Removed:** `.gitignore`, `.gitattributes`, two `doc/_shared_assets/*/.gitignore` (source copied without git metadata).
+
+### 7.2 What to reuse in 35.0
+
+| Legacy item | Reuse? |
+|---|---|
+| Server URL https://cloud.heyvalue.com + ENFORCE | **Yes** (without trailing slash, per CLAUDE.md) |
+| MSI UpgradeCode {428A71CC-…} | **Yes if D1 = (a)** — required for automatic replacement |
+| Shell-extension CLSIDs (legacy) | No — new GUIDs (the old ones are unregistered when 3.4.2 is uninstalled by the upgrade) |
+| WITH_PROVIDERS OFF | not needed (no effect in v35); use WIZARD_HIDE_* instead |
+| Logo artwork | Already in `branding/logo.svg` (same symbol) — no need to copy legacy files |
+| Start-tile background #151e3d (navy) | Optional — confirm the tile colour (orange #eb6130 vs navy) |
+| Colour #FE6540 | No — #eb6130 already confirmed |
+| Hiding the git SHA in About (`theme.cpp`) | Optional, harmless — your call (D7) |
+| Removing copyright/GPL text (`legalnotice.cpp`) | **No** — licence violation |
+| Non-clickable links in About / Legal notice | No — no need |
+| Help URL = privacy policy | No — breaks the conflict-help link; need a real help URL (D6) |
+| state-offline = logo, older Style.qml, hand-rendered PNGs + edited theme.qrc | **No** — v35 renders icons at build time |
+| Installer bitmaps | Only as a style hint (orange panel); new ones will carry the logo/wordmark |
+| Update feed URL (S3 .rss) | Not as HeyCloud's URL, but **the legacy feed is how legacy clients can be upgraded** (D1, docs/update-server.md §6) |
 
 ## 8. Decisions needed from Mircea (before Stage C)
 
@@ -291,16 +377,39 @@ extracted with Craft's 7-Zip, so the binary itself (server URL, colours compiled
 |---|---|---|
 | MSI UpgradeCode | reuse legacy {428A71CC-B73A-49B6-AA18-4CE3B296E0EE} | new GUID |
 | Installing HeyCloud on a PC with HeyValueCloud | MSI major upgrade **uninstalls HeyValueCloud automatically**, installs HeyCloud | both installed side by side |
-| Accounts / sync folders | lost unless we add migration (copy `%APPDATA%\HeyValueCloud\heyvaluecloud.cfg` → `%APPDATA%\HeyCloud\heycloud.cfg` on first start). v35 has migration code only for "Nextcloud"-named legacy configs, so this needs a small, explicitly HeyValueCloud-specific migration (allowed by CLAUDE.md as migration code). Without it users re-login and re-choose folders; existing local files are reused but must be re-checked against the server. | user sets up HeyCloud from scratch |
+| Accounts / sync folders | migrated by upstream's own "unbranded → branded" migration, re-pointed at HeyValueCloud (see "Migration design" below). Without it users re-login and re-choose folders. | user sets up HeyCloud from scratch |
+| Legacy clients' auto-updater | 3.4.2 clients poll the S3 feed every 10 h and can download + run an MSI (`msiexec /passive`). Serving a HeyCloud MSI there **upgrades them automatically** (UpgradeCode match → HeyValueCloud removed). | Same feed would install HeyCloud **next to** HeyValueCloud → both running → double sync. So with (b) the feed must never offer HeyCloud. |
 | Risk | migration bugs; old shell-extension CLSIDs: reuse or new (new is fine — uninstall removes old ones) | **two clients syncing the same folder** if the user points HeyCloud at the old folder while HeyValueCloud still runs → conflicts, duplicate uploads, deletions propagating twice. Users must uninstall HeyValueCloud themselves; many won't. |
 | Effort | MSI only (no NSIS); migration code ~1 small function; test on a PC with 3.4.2 installed | none |
 | Note | Only works if HeyCloud ships as MSI and ALLUSERS=1 (legacy was per-machine — upstream WiX is also per-machine) | — |
 
-Recommendation (yours to decide): **(a)** with config migration, because few users will uninstall manually and
-(b)'s double-sync risk is the worst failure mode. Shell-extension CLSIDs: new GUIDs in both cases.
+Recommendation (yours to decide): **(a)** with config migration — stronger after the source review: legacy clients
+have a working updater, so (a) lets us move existing users to HeyCloud without any action on their side, while
+(b)'s double-sync risk is the worst failure mode. Shell-extension CLSIDs: new GUIDs in both cases. macOS: legacy
+clients cannot be auto-updated (upstream Sparkle key), whatever we choose.
+
+Migration design for (a) (needs approval, small source change in migration code — allowed by CLAUDE.md as code
+that explicitly refers to the old app):
+- 35.0 already migrates accounts, folders and keychain credentials from one "source app" to a branded app.
+  The source app is defined by 3 constants: `src/libsync/configfile.h:335` (`unbrandedAppName = "Nextcloud"`) and
+  `src/libsync/settings/migration.cpp:21-22` (`/Nextcloud/nextcloud.cfg`, `nextcloud.cfg`); used by
+  `accountmanager.cpp:316,701`, `accountstate.cpp:308`, `configfile.cpp:995`, `devicesources.cpp:21`.
+- Proposal: a CMake value `APPLICATION_LEGACY_NAME` = "HeyValueCloud" (+ cfg name "heyvaluecloud.cfg") in
+  NEXTCLOUD.cmake → config.h → these 3 constants. Result: HeyCloud imports `%APPDATA%\HeyValueCloud\heyvaluecloud.cfg`
+  (reading passwords under the old "HeyValueCloud" keychain service), and **no longer imports the official
+  Nextcloud client's accounts** — so `DISABLE_ACCOUNT_MIGRATION` stays OFF.
+- Same value for `navigationpanehelper.h:34`, so HeyCloud cleans up legacy HeyValueCloud sidebar entries instead of
+  deleting the official Nextcloud client's (this also covers part of D4).
+- To verify in Stage C with a real 3.4.2 config (re-login may still be needed if the credential key format differs).
 
 **D2 — Installer format:** MSI via in-tree WiX (recommended; needed for D1 a; requires installing WiX Toolset v3.14)
-or Craft NSIS with a HeyCloud copy of the blueprint.
+or Craft NSIS with a HeyCloud copy of the blueprint. Legacy 3.4.2 also shipped an MSI (WiX 3.11, per-machine).
+
+**D2b — Legacy update feed:** do you still control
+`https://eitpmdvpblcfsr.s3-us-west-1.amazonaws.com/public/deployments/updates/heyvaluecloud.rss`, and what is served
+there today? With D1 (a) we would publish there an `<owncloudclient>` XML pointing to the HeyCloud MSI
+(see docs/update-server.md §7). The same URL is the macOS Sparkle feed of the legacy .pkg; those clients would just
+report "could not check" (they can't accept our updates anyway).
 
 **D3 — Hard server lock (source patch in src/gui):** ignore `--overrideserverurl` and the `overrideServerUrl`
 config key when the build enforces a URL, and reject any other URL in `submitServerUrl()`. ~10 lines in
@@ -308,15 +417,26 @@ config key when the build enforces a URL, and reject any other URL in `submitSer
 automatically so the server page is skipped. Without it, a user can still bypass the lock from the command line.
 
 **D4 — Side-by-side fixes outside the allowed files:** change `CMakeLists.txt:38-50` (3 CfApi GUIDs, URL scheme
-`nc` → `heycloud`) and `src/gui/navigationpanehelper.{h,cpp}` (stop deleting "Nextcloud" sidebar entries).
-Required for "runs side by side with the official Nextcloud client".
+`nc` → `heycloud`) and `src/gui/navigationpanehelper.h:34` (stop deleting "Nextcloud" sidebar entries — with D1 (a)
+it gets the legacy name, see above). Required for "runs side by side with the official Nextcloud client".
+(The legacy 3.4.2 predates CfApi GUIDs and the URL scheme, so it offers nothing to reuse here.)
 
-**D5 — Sign up / Self-host buttons:** hide both (recommended), or keep Sign up pointing to a HeyValue URL (which?).
+**D5 — Sign up / Self-host buttons:** hide both (recommended). Legacy 3.4.2 kept Nextcloud's register/try links
+in the wizard — HeyCloud should not.
 
-**D6 — Help URL** for the Help menu (APPLICATION_HELP_URL), e.g. https://heyvalue.com/help? Must exist; the
-client appends `conflicts.html` for the conflict help link.
+**D6 — Help URL** for the Help menu (APPLICATION_HELP_URL). Legacy used https://www.heyvalue.com/privacy-policy,
+which breaks the conflict-help link (client appends `conflicts.html`). Please give a real help page
+(or confirm the privacy policy and accept a broken conflict link).
 
-Also please confirm: APPLICATION_REV_DOMAIN `com.heyvalue.cloud.desktopclient`; whether to also rebrand the
+**D7 — About dialog:** hide the "built from Git revision … nextcloud/desktop" line like legacy did
+(`theme.cpp` aboutDetails, 1 line)? Copyright/GPL notices stay in any case.
+
+**D8 — APPLICATION_REV_DOMAIN:** legacy used `com.heyvaluecloud.desktopclient`; CLAUDE.md proposes
+`com.heyvalue.cloud.desktopclient`. On Windows it only affects internal ids (Linux app id, D-Bus); it matters for a
+future macOS build (bundle id → keychain/preferences). Recommendation: `com.heyvalue.cloud.desktopclient`
+(new product, matches the mobile apps' `com.heyvalue.cloud`), since legacy macOS clients can't be auto-updated anyway.
+
+Also please confirm: Start-tile background colour (legacy navy #151e3d vs orange #eb6130); whether to rebrand the
 shell-extension DLL version resources (§2.2, `.rc` files in shell_integration/ and src/libsync/vfs/cfapi/shellext/).
 
 ## 9. Stage C change list (planned, after decisions)
@@ -339,7 +459,7 @@ shell-extension DLL version resources (§2.2, `.rc` files in shell_integration/ 
 
 ## 10. TODO / open items
 
-- Decisions D1–D6 above.
+- Decisions D1–D8 (+ D2b legacy feed) above.
 - HeyCloud wordmark (logo + text) for installer images (banner.bmp, dialog.bmp).
 - WiX Toolset v3.14 install (Mircea) if D2 = MSI.
 - Code-signing certificate for MSI / binaries.

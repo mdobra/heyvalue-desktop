@@ -118,3 +118,25 @@ That is Nextcloud's own updater server (PHP), which maps `platform`/`channel`/`o
   3. Serve future releases from updates.heyvalue.com.
   4. Keep updates.heyvaluex.com online (it can proxy/serve the same XML) until logs show almost no requests from
      old versions; only then retire it. The `downloadurl` may point to the new host (downloads follow redirects).
+
+## 7. Legacy HeyValueCloud 3.4.2 clients (third feed)
+
+Installed HeyValueCloud 3.4.2 (Windows) clients have the updater compiled in and poll every 10 h:
+
+```
+GET https://eitpmdvpblcfsr.s3-us-west-1.amazonaws.com/public/deployments/updates/heyvaluecloud.rss
+    ?version=3.4.2.20220531&platform=win32&osRelease=…&osVersion=…&kernelVersion=…&oem=HeyValueCloud
+    &buildArch=x86_64&currentArch=x86_64&versionsuffix=daily&channel=…&updatesegment=…&msi=true
+```
+
+(3.4.2 `src/gui/updater/updater.cpp:49-111`; version from the legacy MSI ProductVersion 3.4.2.20220531, suffix
+"daily" from the legacy build string.) The response format is the same `<owncloudclient>` XML as in §2, and 3.4.2
+also downloads `<downloadurl>` and runs it: `.msi` → `msiexec /promptrestart /passive /i …` (3.4.2 `ocupdater.cpp:209-230`).
+
+- A static S3 object ignores the query string, so every client gets the same answer. That's fine for Windows.
+  The legacy macOS client uses the same URL with `sparkle=true` and expects a Sparkle appcast; it will report
+  "could not check" if the object is our XML (it can't install our updates anyway — upstream DSA key).
+- Only publish a HeyCloud MSI there if D1 = (a) (same UpgradeCode → HeyValueCloud is removed during the install).
+  With (b) it would install HeyCloud next to HeyValueCloud → two clients syncing the same folder.
+- `version` in the answer must be the HeyCloud MSI's 4-part version (> 3.4.2.20220531, e.g. 35.0.3.1).
+- Status of that S3 object today: unknown (to be checked by Mircea).
