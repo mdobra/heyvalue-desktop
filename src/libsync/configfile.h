@@ -7,6 +7,7 @@
 #ifndef CONFIGFILE_H
 #define CONFIGFILE_H
 
+#include "config.h"
 #include "owncloudlib.h"
 #include "settings/managedproxysettings.h"
 #include "settings/managedsettings.h"
@@ -332,7 +333,12 @@ public:
     [[nodiscard]] bool fileProviderVfsEnforcedOffNotified() const;
     void setFileProviderVfsEnforcedOffNotified(bool notified);
 
+#ifdef APPLICATION_LEGACY_NAME
+    // HeyCloud: the "unbranded" source of the account migration is the legacy product (NEXTCLOUD.cmake)
+    static constexpr char unbrandedAppName[] = APPLICATION_LEGACY_NAME;
+#else
     static constexpr char unbrandedAppName[] = "Nextcloud";
+#endif
     static constexpr char legacyAppName[] = "Owncloud";
 
     static constexpr char clientVersionC[] = "clientVersion";

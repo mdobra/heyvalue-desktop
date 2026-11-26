@@ -18,8 +18,14 @@
 namespace {
     constexpr auto legacyCfgFileNameC = "owncloud.cfg";
     constexpr auto legacyRelativeConfigLocationC = "/ownCloud/owncloud.cfg";
+#ifdef APPLICATION_LEGACY_NAME
+    // HeyCloud: migrate from the legacy product (NEXTCLOUD.cmake), not from the official Nextcloud client
+    constexpr auto unbrandedRelativeConfigLocationC = "/" APPLICATION_LEGACY_NAME "/" APPLICATION_LEGACY_CONFIG_NAME ".cfg";
+    constexpr auto unbrandedCfgFileNameC = APPLICATION_LEGACY_CONFIG_NAME ".cfg";
+#else
     constexpr auto unbrandedRelativeConfigLocationC = "/Nextcloud/nextcloud.cfg";
     constexpr auto unbrandedCfgFileNameC = "nextcloud.cfg";
+#endif
 }
 
 namespace OCC {

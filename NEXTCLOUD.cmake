@@ -22,6 +22,12 @@ set( APPLICATION_VENDOR     "HeyValue" )
 set( APPLICATION_UPDATE_URL "https://updates.heyvaluex.com/" CACHE STRING "URL for updater" )
 set( APPLICATION_HELP_URL   "https://help.heyvalue.com/cloud/" CACHE STRING "URL for the help menu" )
 
+# Legacy product that HeyCloud replaces (decision D1): the upstream "unbranded -> branded" account migration
+# imports %APPDATA%\<APPLICATION_LEGACY_NAME>\<APPLICATION_LEGACY_CONFIG_NAME>.cfg (accounts, folders, keychain
+# entries stored under the legacy app name) instead of the official Nextcloud client's configuration.
+set( APPLICATION_LEGACY_NAME        "HeyValueCloud" )
+set( APPLICATION_LEGACY_CONFIG_NAME "heyvaluecloud" )
+
 # HeyCloud releases carry a plain version ("35.0.3", no "daily"). NEXTCLOUD.cmake is read before VERSION.cmake.
 if(NOT DEFINED MIRALL_VERSION_SUFFIX)
     set( MIRALL_VERSION_SUFFIX "" )
