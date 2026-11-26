@@ -5,6 +5,7 @@
 
 #include "accountsetupcommandlinemanager.h"
 #include "accountsetupfromcommandlinejob.h"
+#include "serverurllock.h"
 
 namespace OCC
 {
@@ -58,7 +59,13 @@ bool AccountSetupCommandLineManager::parseCommandlineOption(const QString &optio
         }
     } else if (option == QStringLiteral("--serverurl")) {
         if (optionsIterator.hasNext() && !optionsIterator.peekNext().startsWith(QLatin1String("--"))) {
-            _serverUrl = optionsIterator.next();
+            const QUrl serverUrl(optionsIterator.next());
+            // HeyCloud hard lock: command-line account setup only for the build-enforced server
+            if (!ServerUrlLock::isAllowed(serverUrl)) {
+                errorMessage = QStringLiteral("serverurl not allowed: this client only connects to %1").arg(ServerUrlLock::enforcedServerUrl());
+                return false;
+            }
+            _serverUrl = serverUrl;
             return true;
         } else {
             errorMessage = QStringLiteral("serverurl not specified");

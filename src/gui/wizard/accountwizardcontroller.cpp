@@ -23,6 +23,7 @@
 #include "networkjobs.h"
 #include "owncloudpropagator_p.h"
 #include "selectivesyncdialog.h"
+#include "serverurllock.h"
 #include "theme.h"
 
 #ifdef BUILD_FILE_PROVIDER_MODULE
@@ -141,7 +142,8 @@ int AccountWizardController::resultOnClose() const
 void AccountWizardController::initialiseAccount()
 {
     ConfigFile cfg;
-    if (!cfg.overrideServerUrl().isEmpty()) {
+    // HeyCloud hard lock: a build-enforced server URL cannot be replaced by the overrideServerUrl config key
+    if (!ServerUrlLock::isEnforced() && !cfg.overrideServerUrl().isEmpty()) {
         Theme::instance()->setOverrideServerUrl(cfg.overrideServerUrl());
         Theme::instance()->setVfsEnabled(cfg.isVfsEnabled());
         if (cfg.isOverrideServerUrlLocked()) {
@@ -741,6 +743,10 @@ void AccountWizardController::submitServerUrl()
     const auto url = QUrl(normalizedServerUrl, QUrl::StrictMode);
     if (!url.isValid() || url.host().isEmpty()) {
         setErrorText(tr("Server address does not seem to be valid"));
+        return;
+    }
+    if (!ServerUrlLock::isAllowed(url)) {
+        setErrorText(tr("This client can only connect to %1").arg(ServerUrlLock::enforcedServerUrl()));
         return;
     }
 

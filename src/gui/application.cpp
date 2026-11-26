@@ -19,6 +19,7 @@
 #include "folderman.h"
 #include "logger.h"
 #include "pushnotifications.h"
+#include "serverurllock.h"
 #include "socketapi/socketapi.h"
 #include "theme.h"
 #include "urischemehandler.h"
@@ -361,7 +362,12 @@ Application::Application(int &argc, char **argv)
         auto shouldExit = false;
 
         // these config values will always be empty after the first client run
-        if (!_overrideServerUrl.isEmpty()) {
+        if (!_overrideServerUrl.isEmpty() && ServerUrlLock::isEnforced()) {
+            // HeyCloud hard lock: the server URL is fixed at build time
+            qCWarning(lcApplication) << "Ignoring --overrideserverurl because the server URL is enforced by this build.";
+            showHint("--overrideserverurl cannot be used: this client only connects to " + ServerUrlLock::enforcedServerUrl().toStdString());
+            shouldExit = true;
+        } else if (!_overrideServerUrl.isEmpty()) {
             if (!cfg.setOverrideServerUrl(_overrideServerUrl)) {
                 qCWarning(lcApplication) << "Ignoring --overrideserverurl because overrideServerUrl is enforced by a policy.";
                 showHint("--overrideserverurl cannot be used because overrideServerUrl is enforced by a policy");
