@@ -136,18 +136,21 @@ option( APPLICATION_WIZARD_USE_CUSTOM_LOGO "Use the logo from ':/client/theme/co
 ## Windows Shell Extensions & MSI - IMPORTANT: Generate new GUIDs for custom builds with "guidgen" or "uuidgen"
 #
 if(WIN32)
+    # HeyCloud GUIDs — generated once on 2026-11-26, identical in heyvalue/35.0, 4.0 and 3.17 (see BRANDING.md §5.1)
+
     # Context Menu
-    set( WIN_SHELLEXT_CONTEXT_MENU_GUID      "{BC6988AB-ACE2-4B81-84DC-DC34F9B24401}" )
+    set( WIN_SHELLEXT_CONTEXT_MENU_GUID      "{A05BC674-4E70-4347-B819-E2CA21F22AD1}" )
 
     # Overlays
-    set( WIN_SHELLEXT_OVERLAY_GUID_ERROR     "{E0342B74-7593-4C70-9D61-22F294AAFE05}" )
-    set( WIN_SHELLEXT_OVERLAY_GUID_OK        "{E1094E94-BE93-4EA2-9639-8475C68F3886}" )
-    set( WIN_SHELLEXT_OVERLAY_GUID_OK_SHARED "{E243AD85-F71B-496B-B17E-B8091CBE93D2}" )
-    set( WIN_SHELLEXT_OVERLAY_GUID_SYNC      "{E3D6DB20-1D83-4829-B5C9-941B31C0C35A}" )
-    set( WIN_SHELLEXT_OVERLAY_GUID_WARNING   "{E4977F33-F93A-4A0A-9D3C-83DEA0EE8483}" )
+    set( WIN_SHELLEXT_OVERLAY_GUID_ERROR     "{D36CB9EC-8E8E-47BE-AAE8-A80347DBC69C}" )
+    set( WIN_SHELLEXT_OVERLAY_GUID_OK        "{D99541A8-3415-48D8-8CD6-C9518954D468}" )
+    set( WIN_SHELLEXT_OVERLAY_GUID_OK_SHARED "{9BABAAAF-ED3F-4B49-8313-326415AC90C7}" )
+    set( WIN_SHELLEXT_OVERLAY_GUID_SYNC      "{6BC860F3-C395-4970-B751-8A5F6F2A6EDA}" )
+    set( WIN_SHELLEXT_OVERLAY_GUID_WARNING   "{5B04ED11-4D06-4B88-BA27-EB237B54355B}" )
 
-    # MSI Upgrade Code (without brackets)
-    set( WIN_MSI_UPGRADE_CODE                "FD2FCCA9-BB8F-4485-8F70-A0621B84A7F4" )
+    # MSI Upgrade Code (without brackets) — the legacy HeyValueCloud 3.4.2 UpgradeCode (decision D1 = upgrade path):
+    # installing HeyCloud replaces an installed HeyValueCloud.
+    set( WIN_MSI_UPGRADE_CODE                "428A71CC-B73A-49B6-AA18-4CE3B296E0EE" )
 
     # Windows build options
     option( BUILD_WIN_MSI "Build MSI scripts and helper DLL" OFF )
