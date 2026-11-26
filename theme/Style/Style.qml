@@ -32,17 +32,19 @@ QtObject {
     readonly property color wizardRowBorder: darkMode ? "#3c454c" : "#e1e8ee"
     readonly property color wizardRowDisabledBackground: darkMode ? "#252729" : "#fafafa"
     readonly property color wizardRowDisabledBorder: darkMode ? "#343a3f" : "#edf1f4"
-    readonly property color wizardSelectedBackground: darkMode ? "#263b4a" : "#eef5fb"
-    readonly property color wizardSelectedBorder: darkMode ? "#365b73" : "#d8e7f1"
-    readonly property color wizardRadioAccent: darkMode ? "#4da3d4" : "#0076b5"
+    // HeyCloud: orange shades of the brand colour #FE6540 (was Nextcloud blue)
+    readonly property color wizardSelectedBackground: darkMode ? "#4a2b22" : "#fff0eb"
+    readonly property color wizardSelectedBorder: darkMode ? "#7a3d2a" : "#ffd3c4"
+    readonly property color wizardRadioAccent: darkMode ? "#ff8a6b" : "#c9401a"
     readonly property color wizardRadioDisabled: darkMode ? "#65727a" : "#b7c0c7"
     readonly property color wizardSecondaryButtonBackground: darkMode ? "#303b43" : "#e7eef4"
     readonly property color wizardSecondaryButtonPressed: darkMode ? "#394852" : "#dce8f0"
     readonly property color wizardSecondaryButtonBorder: darkMode ? "#4a5963" : "#d5e0e7"
     readonly property color wizardDisabledButtonBackground: darkMode ? "#292f33" : "#eef3f7"
     readonly property color wizardDisabledButtonBorder: darkMode ? "#39434a" : "#dde7ee"
-    readonly property color wizardPrimaryButtonBackground: "#2b659a"
-    readonly property color wizardPrimaryButtonPressed: "#245783"
+    // darker than #FE6540 so white button text keeps >= 4.5:1 contrast (#c9401a: 4.96:1)
+    readonly property color wizardPrimaryButtonBackground: "#c9401a"
+    readonly property color wizardPrimaryButtonPressed: "#a83514"
     readonly property color wizardWarningBorder: darkMode ? "#d99832" : "#b36b00"
     readonly property color wizardWarningText: darkMode ? "#f2b84b" : "#8a5200"
     readonly property color wizardErrorBorder: darkMode ? "#e06c75" : "#d84b4b"
@@ -56,9 +58,9 @@ QtObject {
     readonly property int errorBoxStripeWidth: 4
 
     // InfoBox colors
-    readonly property color infoBoxBackgroundColor: Qt.rgba(0, 0.51, 0.79, 0.1)
+    readonly property color infoBoxBackgroundColor: Qt.rgba(0.996, 0.396, 0.251, 0.1)
     readonly property int infoBoxBorderWidth: 1
-    readonly property color infoBoxBorderColor: Qt.rgba(0, 0.51, 0.79, 1)
+    readonly property color infoBoxBorderColor: Qt.rgba(0.996, 0.396, 0.251, 1)
 
     // Fonts
     // We are using pixel size because this is cross platform comparable, point size isn't
