@@ -15,7 +15,22 @@
       "Bash(git commit:*)",
       "Bash(git cherry-pick:*)",
       "Bash(git worktree list:*)",
-      "Bash(git tag -l:*)"
+      "Bash(git tag -l:*)",
+      "PowerShell(powershell -File scripts/build.ps1:*)",
+      "PowerShell(powershell -File scripts\\build.ps1:*)",
+      "PowerShell(powershell.exe -File scripts/build.ps1:*)",
+      "PowerShell(cmake:*)",
+      "PowerShell(ninja:*)",
+      "PowerShell(git status:*)",
+      "PowerShell(git diff:*)",
+      "PowerShell(git log:*)",
+      "PowerShell(git show:*)",
+      "PowerShell(git branch:*)",
+      "PowerShell(git add:*)",
+      "PowerShell(git commit:*)",
+      "PowerShell(git cherry-pick:*)",
+      "PowerShell(git worktree list:*)",
+      "PowerShell(git tag -l:*)"
     ],
     "ask": [
       "Bash(git push:*)",
@@ -24,7 +39,14 @@
       "Bash(git checkout:*)",
       "Bash(gh:*)",
       "Bash(rm:*)",
-      "Bash(craft:*)"
+      "Bash(craft:*)",
+      "PowerShell(git push:*)",
+      "PowerShell(git reset:*)",
+      "PowerShell(git rebase:*)",
+      "PowerShell(git checkout:*)",
+      "PowerShell(gh:*)",
+      "PowerShell(rm:*)",
+      "PowerShell(craft:*)"
     ]
   }
 }
