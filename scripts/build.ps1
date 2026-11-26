@@ -2,12 +2,12 @@
 # Usage (from repo root):
 #   powershell -File scripts\build.ps1 -Version 35.0 [-Clean] [-Run] [-NoDev] [-BuildType RelWithDebInfo] [-UpdateUrl https://updates.heyvalue.com/]
 #
-# Default is a dev build (NEXTCLOUD_DEV=ON: "...dev" executable, separate config dir).
-# Upstream's Windows install rule (src/gui/CMakeLists.txt) expects
-# theme/<APPLICATION_EXECUTABLE>.VisualElementsManifest.xml, which does not exist for the "...dev"
-# executable, so `cmake --install` fails for dev builds. For dev builds that failure is reported as a
-# warning and -Run starts the client from the build dir instead. Use -NoDev for a full, installable build
-# (NEXTCLOUD_DEV=OFF). Note: -NoDev uses the normal config dir, shared with an installed client of the same name.
+# Default is a dev build (NEXTCLOUD_DEV=ON: "heyclouddev" executable, separate config dir).
+# -NoDev builds the real product (NEXTCLOUD_DEV=OFF, heycloud.exe, config %APPDATA%\HeyCloud — shared with an
+# installed HeyCloud). -Clean wipes both the build dir and the install dir.
+# Upstream's Windows install rule (src/gui/CMakeLists.txt) needs theme/<APPLICATION_EXECUTABLE>.VisualElementsManifest.xml;
+# heycloud/heyclouddev manifests exist on heyvalue/* branches. If a branch lacks one (e.g. an unbranded baseline),
+# a failed dev-build install is only a warning and -Run starts the client from the build dir.
 param(
     [ValidateSet("35.0", "4.0", "3.17")]
     [string]$Version = "35.0",
@@ -50,9 +50,13 @@ if (-not (Get-Command inkscape -ErrorAction SilentlyContinue)) {
     Write-Warning "Inkscape not found on PATH - icon generation may fail (winget install Inkscape.Inkscape)"
 }
 
-if ($Clean -and (Test-Path $build)) {
-    Write-Host ">> Cleaning $build" -ForegroundColor Cyan
-    Remove-Item $build -Recurse -Force
+if ($Clean) {
+    foreach ($dir in $build, $install) {
+        if (Test-Path $dir) {
+            Write-Host ">> Cleaning $dir" -ForegroundColor Cyan
+            Remove-Item $dir -Recurse -Force
+        }
+    }
 }
 
 $dev = if ($NoDev) { "OFF" } else { "ON" }
