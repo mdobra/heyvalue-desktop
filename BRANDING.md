@@ -389,7 +389,7 @@ key; the `sparkle:dsaSignature` in our current feed cannot verify — unless the
 | D8 | Rev domain **com.heyvalue.cloud.desktopclient** |
 | Colour | Brand/UI colour **#FE6540** (replaces #eb6130 as UI colour; logo artwork keeps its own fill). Start-menu tile background = #FE6540. |
 | Version | Suffix cleared → plain "35.0.3" (`MIRALL_VERSION_SUFFIX ""` in NEXTCLOUD.cmake, read before VERSION.cmake). |
-| Open | Shell-extension DLL version resources (`.rc`, "Nextcloud GmbH") — not decided, left unchanged. |
+| DLL resources | Company "HeyValue", copyright "HeyCloud © HeyValue. Based on Nextcloud, GPL-2.0-or-later" |
 
 ### Options as presented
 
@@ -533,5 +533,5 @@ shell-extension DLL version resources (§2.2, `.rc` files in shell_integration/ 
 ### Open
 
 - URL scheme: **stays `nc`** (Mircea, 2026-11-26). Nextcloud's web UI opens "Edit locally" via `nc://open/…`; `heycloud://` would break that. Accepted trade-off: on a PC with both clients, `nc://` goes to the last one registered, and uninstalling either removes the registration.
-- Shell-extension DLL version resources still say "Nextcloud GmbH" (file Properties → Details) — not decided.
+- Shell-extension DLL version resources: **done** (Mircea, 2026-11-26). CfApiShellExtensions.dll, NCContextMenu.dll, NCOverlays.dll (+ NCUtil) → Company "HeyValue", Copyright "HeyCloud © HeyValue. Based on Nextcloud, GPL-2.0-or-later", Product "HeyCloud shell extension". CfApiShellIntegration.rc got `#pragma code_page(65001)` (UTF-8 source); the three shell_integration .rc files stay UTF-16. heycloud.exe already shows Company "HeyValue" (APPLICATION_VENDOR), copyright "(c) 2026" from upstream version.rc.in.
 - `.clang-format` needs clang-format ≥ 21 (`EnumTrailingComma`); the pre-commit hook installed by CMake fails with 20.1.7. The 4 Stage C C++ commits were made with `--no-verify` (approved by Mircea once; lines checked with clang-format 20). Future C++ commits: ask again, or install clang-format ≥ 21.
