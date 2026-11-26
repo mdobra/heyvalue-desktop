@@ -152,7 +152,11 @@ The branded client must install and run side by side with the official Nextcloud
 powershell -File scripts\build.ps1 -Version 35.0            # configure + build + install
 powershell -File scripts\build.ps1 -Version 35.0 -Clean     # wipe build dir first
 powershell -File scripts\build.ps1 -Version 35.0 -Run       # build, then launch the client
+powershell -File scripts\build.ps1 -Version 35.0 -NoDev     # NEXTCLOUD_DEV=OFF, full install works
 ```
+
+Dev builds: `cmake --install` fails on an upstream bug (missing `theme/<exe>dev.VisualElementsManifest.xml`);
+build.ps1 reports it as a warning and runs the client from `<build dir>\bin`. Use `-NoDev` for a complete install.
 
 `-Version` is one of `35.0`, `4.0`, `3.17`. The script loads craftenv.ps1 itself if MSVC isn't loaded.
 Dev builds use `-DNEXTCLOUD_DEV=ON` (separate config dir, can run next to an installed client).
@@ -176,6 +180,10 @@ icons generated from branding/*.svg, colors, enforced server URL, updater pointe
 (configurable via -UpdateUrl), GUIDs per the legacy decision.
 Commit in logical `brand:` commits. Rebuild with -Clean, run, and check: window title, tray icon, About dialog,
 setup wizard (server enforced), Explorer sidebar/navigation entry, Start Menu name.
+Setup wizard / login screen checklist (the unbranded 35.0 build shows "Server address", "Sign up", "Self-host"):
+- No free-text server address field: login is locked to https://cloud.heyvalue.com.
+- "Sign up" and "Self-host" buttons are removed, or point to HeyValue URLs (never nextcloud.com).
+- No "Nextcloud" text on any wizard page.
 
 **Stage D — installer (35.0).** Produce a Windows installer for HeyCloud using Craft packaging
 (`craft --package nextcloud-client` pointed at our source; check `craft --help` and the blueprint for options).
