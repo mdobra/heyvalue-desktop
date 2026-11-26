@@ -269,7 +269,7 @@ Note: Windows honours only ~15 overlay handlers in total; with both clients inst
 | Help URL | https://www.heyvalue.com/privacy-policy |
 | Colours | NEXTCLOUD_BACKGROUND_COLOR **#FE6540**; Start-tile background #151e3d (navy); icon orange #eb6130 |
 | Virtual file suffix | .heyvaluecloud |
-| **Updater** | **compiled in and active** (NSISUpdater present in heyvaluecloud.exe, so the build overrode `BUILD_UPDATER=ON`). Compiled update URL: **https://eitpmdvpblcfsr.s3-us-west-1.amazonaws.com/public/deployments/updates/heyvaluecloud.rss** (passed via `-D`; NEXTCLOUD.cmake in the tree says https://cloud.heyvalue.com/cloud-download/). MSI property SKIPAUTOUPDATE=0 by default. |
+| **Updater** | **compiled in and checking** (NSISUpdater present in heyvaluecloud.exe, so the build overrode `BUILD_UPDATER=ON`). Compiled update URL: **https://eitpmdvpblcfsr.s3-us-west-1.amazonaws.com/public/deployments/updates/heyvaluecloud.rss** (passed via `-D`; NEXTCLOUD.cmake in the tree says https://cloud.heyvalue.com/cloud-download/). MSI property SKIPAUTOUPDATE=0 by default. **But the feed currently serves a Sparkle RSS, which the Windows updater cannot parse** (it requires an `<owncloudclient>` root, 3.4.2 `updateinfo.cpp:56`) → every check ends in "Could not check for new updates". **With the current feed, legacy Windows clients have never auto-updated.** |
 | Code signing | binaries Authenticode-signed with a Sectigo EV code-signing certificate (chain names only; no secrets inspected) |
 | ProductVersion | 3.4.2.20220531 |
 | **MSI UpgradeCode** | **{428A71CC-B73A-49B6-AA18-4CE3B296E0EE}** (Upgrade table: VersionMin 0, attributes 257) |
@@ -344,9 +344,12 @@ https://try.nextcloud.com and the docs.nextcloud.com install link.
 orange #dd7c0c panel on the left, no logo). No .wxs changes; WiX templates picked up the CMake values.
 
 **macOS:** no source changes beyond the bundle id via APPLICATION_REV_DOMAIN. `admin/osx/sign_app.sh`,
-`sign_dmg.sh`, `QtWebEngineProcess.entitlements` and the Sparkle key `admin/osx/sparkle/dsa_pub.pem`
-(`SUPublicDSAKeyFile`) are upstream's, unchanged. So legacy macOS clients would only accept Sparkle updates signed
-with Nextcloud's DSA key — **we cannot auto-update legacy macOS clients**.
+`sign_dmg.sh`, `QtWebEngineProcess.entitlements` are upstream's, unchanged. The Sparkle key
+`admin/osx/sparkle/dsa_pub.pem` (`SUPublicDSAKeyFile`) is **identical to upstream v3.4.2's** (content identical
+ignoring line endings; SHA-256 differs only because of CRLF; upstream commit 8b96ef53b9 "Add our own dsa_pub.pem" =
+Nextcloud's key). So a legacy macOS client would only accept Sparkle updates signed with **Nextcloud's** DSA private
+key; the `sparkle:dsaSignature` in our current feed cannot verify — unless the .pkg bundles a different
+`dsa_pub.pem` than the source tree (the .pkg payload could not be inspected). **We cannot auto-update legacy macOS clients.**
 
 **Removed:** `.gitignore`, `.gitattributes`, two `doc/_shared_assets/*/.gitignore` (source copied without git metadata).
 
@@ -367,7 +370,7 @@ with Nextcloud's DSA key — **we cannot auto-update legacy macOS clients**.
 | Help URL = privacy policy | No — breaks the conflict-help link; need a real help URL (D6) |
 | state-offline = logo, older Style.qml, hand-rendered PNGs + edited theme.qrc | **No** — v35 renders icons at build time |
 | Installer bitmaps | Only as a style hint (orange panel); new ones will carry the logo/wordmark |
-| Update feed URL (S3 .rss) | Not as HeyCloud's URL, but **the legacy feed is how legacy clients can be upgraded** (D1, docs/update-server.md §6) |
+| Update feed URL (S3 .rss) | Not as HeyCloud's URL. Legacy Windows clients **can** be upgraded through it, but only after its content is replaced by an `<owncloudclient>` XML (today it serves Sparkle RSS, which Windows can't parse) — D1, D2b, docs/update-server.md §7 |
 
 ## 8. Decisions needed from Mircea (before Stage C)
 
@@ -378,14 +381,16 @@ with Nextcloud's DSA key — **we cannot auto-update legacy macOS clients**.
 | MSI UpgradeCode | reuse legacy {428A71CC-B73A-49B6-AA18-4CE3B296E0EE} | new GUID |
 | Installing HeyCloud on a PC with HeyValueCloud | MSI major upgrade **uninstalls HeyValueCloud automatically**, installs HeyCloud | both installed side by side |
 | Accounts / sync folders | migrated by upstream's own "unbranded → branded" migration, re-pointed at HeyValueCloud (see "Migration design" below). Without it users re-login and re-choose folders. | user sets up HeyCloud from scratch |
-| Legacy clients' auto-updater | 3.4.2 clients poll the S3 feed every 10 h and can download + run an MSI (`msiexec /passive`). Serving a HeyCloud MSI there **upgrades them automatically** (UpgradeCode match → HeyValueCloud removed). | Same feed would install HeyCloud **next to** HeyValueCloud → both running → double sync. So with (b) the feed must never offer HeyCloud. |
+| Legacy clients' auto-updater | 3.4.2 Windows clients poll the S3 feed every 10 h, but today's feed is a Sparkle RSS they can't parse, so **they have never auto-updated**. If we **replace the feed content** with an `<owncloudclient>` XML pointing at the HeyCloud MSI, they can download and run it (`msiexec /passive`, after an OK dialog and a UAC prompt) → UpgradeCode match → HeyValueCloud removed. Only clients with update checks still enabled are reached; no signature check. | Same feed would install HeyCloud **next to** HeyValueCloud → both running → double sync. So with (b) the feed must never offer HeyCloud. |
 | Risk | migration bugs; old shell-extension CLSIDs: reuse or new (new is fine — uninstall removes old ones) | **two clients syncing the same folder** if the user points HeyCloud at the old folder while HeyValueCloud still runs → conflicts, duplicate uploads, deletions propagating twice. Users must uninstall HeyValueCloud themselves; many won't. |
 | Effort | MSI only (no NSIS); migration code ~1 small function; test on a PC with 3.4.2 installed | none |
 | Note | Only works if HeyCloud ships as MSI and ALLUSERS=1 (legacy was per-machine — upstream WiX is also per-machine) | — |
 
-Recommendation (yours to decide): **(a)** with config migration — stronger after the source review: legacy clients
-have a working updater, so (a) lets us move existing users to HeyCloud without any action on their side, while
-(b)'s double-sync risk is the worst failure mode. Shell-extension CLSIDs: new GUIDs in both cases. macOS: legacy
+Recommendation (yours to decide): **(a)** with config migration. Correction (2026-11-26): the legacy Windows updater
+works, but the feed it polls serves Sparkle RSS, so no legacy Windows client has ever auto-updated. (a) lets us move
+existing users **once we change the feed content** (docs/update-server.md §7); each user still confirms an OK dialog
+and a UAC prompt, and after the upgrade HeyCloud is not started automatically (see §7 there). Users who installed
+the MSI manually also get replaced by (a) when they install HeyCloud. (b)'s double-sync risk remains the worst failure mode. Shell-extension CLSIDs: new GUIDs in both cases. macOS: legacy
 clients cannot be auto-updated (upstream Sparkle key), whatever we choose.
 
 Migration design for (a) (needs approval, small source change in migration code — allowed by CLAUDE.md as code
@@ -405,11 +410,12 @@ that explicitly refers to the old app):
 **D2 — Installer format:** MSI via in-tree WiX (recommended; needed for D1 a; requires installing WiX Toolset v3.14)
 or Craft NSIS with a HeyCloud copy of the blueprint. Legacy 3.4.2 also shipped an MSI (WiX 3.11, per-machine).
 
-**D2b — Legacy update feed:** do you still control
-`https://eitpmdvpblcfsr.s3-us-west-1.amazonaws.com/public/deployments/updates/heyvaluecloud.rss`, and what is served
-there today? With D1 (a) we would publish there an `<owncloudclient>` XML pointing to the HeyCloud MSI
-(see docs/update-server.md §7). The same URL is the macOS Sparkle feed of the legacy .pkg; those clients would just
-report "could not check" (they can't accept our updates anyway).
+**D2b — Legacy update feed:** `https://eitpmdvpblcfsr.s3-us-west-1.amazonaws.com/public/deployments/updates/heyvaluecloud.rss`
+today serves a Sparkle RSS (one item, `3.4.2.20220209-daily-Win64-x64` MSI with a DSA signature). Windows 3.4.2
+cannot parse it. With D1 (a): replace the object's content with the `<owncloudclient>` XML from
+docs/update-server.md §7 (keep the same object key — the URL is compiled into the clients). Legacy macOS clients
+poll the same URL; they currently get an RSS that offers an older build (20220209 < 20220531) and an unverifiable
+signature, so they already never update; after the switch they'll report "could not check". Nothing is lost.
 
 **D3 — Hard server lock (source patch in src/gui):** ignore `--overrideserverurl` and the `overrideServerUrl`
 config key when the build enforces a URL, and reject any other URL in `submitServerUrl()`. ~10 lines in

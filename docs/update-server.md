@@ -121,22 +121,104 @@ That is Nextcloud's own updater server (PHP), which maps `platform`/`channel`/`o
 
 ## 7. Legacy HeyValueCloud 3.4.2 clients (third feed)
 
-Installed HeyValueCloud 3.4.2 (Windows) clients have the updater compiled in and poll every 10 h:
+Verified against the legacy source `C:\heyvalue\ref\src-3.4.2\desktop` (Windows code path only). File:line refs
+below are in that tree.
+
+### 7.1 Updater class and request
+
+- Class: **`NSISUpdater`** (handles both .exe and .msi) — `src/gui/updater/updater.cpp:146-148`
+  (`#elif defined(Q_OS_WIN32) return new NSISUpdater(url)`). Created only if the URL is valid (`:137-142`).
+- Schedule: first check 3 s after start, then every `updateCheckInterval` (10 h default); skipped if
+  `skipUpdateCheck=true` or `autoUpdateCheck=false` in `heyvaluecloud.cfg` (`ocupdater.cpp:53-79`).
+  Re-checks only in states Unknown / UpToDate / DownloadFailed / DownloadTimedOut (`:125-142`).
+- Request: plain `GET` (`ocupdater.cpp:237`), 30 s watchdog (`:239`). Redirects are **not** followed for the check
+  (no redirect attribute; 3.4.2 `src/libsync/accessmanager.cpp` sets none, Qt 5 default = manual).
+  URL = compiled base + query (`updater.cpp:47-114`):
 
 ```
 GET https://eitpmdvpblcfsr.s3-us-west-1.amazonaws.com/public/deployments/updates/heyvaluecloud.rss
-    ?version=3.4.2.20220531&platform=win32&osRelease=…&osVersion=…&kernelVersion=…&oem=HeyValueCloud
-    &buildArch=x86_64&currentArch=x86_64&versionsuffix=daily&channel=…&updatesegment=…&msi=true
+    ?version=<MIRALL_VERSION_FULL>&platform=win32&osRelease=windows&osVersion=10&kernelVersion=10.0.xxxxx
+    &oem=HeyValueCloud&buildArch=x86_64&currentArch=x86_64&versionsuffix=daily&channel=beta
+    &updatesegment=<0-99>&msi=true
 ```
 
-(3.4.2 `src/gui/updater/updater.cpp:49-111`; version from the legacy MSI ProductVersion 3.4.2.20220531, suffix
-"daily" from the legacy build string.) The response format is the same `<owncloudclient>` XML as in §2, and 3.4.2
-also downloads `<downloadurl>` and runs it: `.msi` → `msiexec /promptrestart /passive /i …` (3.4.2 `ocupdater.cpp:209-230`).
+  - `channel` is sent only when it isn't "stable" (`:103-106`). The legacy build's suffix is "daily"
+    (MSI summary "3.4.2daily"), so the default channel is **beta** (`src/libsync/configfile.cpp:655-668`).
+  - `version` is `MIRALL_VERSION_FULL`. In the legacy `VERSION.cmake` it is defined as
+    `"${MIRALL_VERSION_FULL}.${MIRALL_VERSION_BUILD}"` (self-reference) → **inferred** value ".20220531".
+    Irrelevant for a static file. The **comparison** uses `MIRALL_VERSION_MAJOR.MINOR.PATCH.BUILD` =
+    **3.4.2.20220531** (`updater.cpp:161-165`; build number from the MSI ProductVersion).
+  - A static S3 object ignores these query parameters (**to verify once** with a real request that S3 returns
+    the object, not an error, when `?version=…&platform=…` is appended).
 
-- A static S3 object ignores the query string, so every client gets the same answer. That's fine for Windows.
-  The legacy macOS client uses the same URL with `sparkle=true` and expects a Sparkle appcast; it will report
-  "could not check" if the object is our XML (it can't install our updates anyway — upstream DSA key).
-- Only publish a HeyCloud MSI there if D1 = (a) (same UpgradeCode → HeyValueCloud is removed during the install).
-  With (b) it would install HeyCloud next to HeyValueCloud → two clients syncing the same folder.
-- `version` in the answer must be the HeyCloud MSI's 4-part version (> 3.4.2.20220531, e.g. 35.0.3.1).
-- Status of that S3 object today: unknown (to be checked by Mircea).
+### 7.2 Response format — today's feed cannot work
+
+- Parsed with `QDomDocument`; the root element **must be `<owncloudclient>`**, otherwise
+  "Expected 'owncloudclient', got 'rss'" (`src/gui/updater/updateinfo.cpp:54-58, 85-101`).
+  Children read: `version`, `versionstring`, `web`, `downloadurl` (`:68-75`); anything else ignored.
+- Parse failure → "Could not parse update information." → state **DownloadTimedOut** = UI text
+  "Could not check for new updates." (`ocupdater.cpp:271-280`).
+- **The current feed (Sparkle RSS, root `<rss>`) therefore fails on every Windows check. With this feed content,
+  no legacy Windows client has ever auto-updated.** (Its only item is also older: 3.4.2.20220209 < 3.4.2.20220531.)
+
+### 7.3 Exact response to serve (Windows, D1 = upgrade path)
+
+Replace the content of the **same S3 object key** (`…/updates/heyvaluecloud.rss`; the key is compiled into the
+clients) with:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<owncloudclient>
+  <version>35.0.3.1</version>
+  <versionstring>HeyCloud 35.0.3</versionstring>
+  <web>https://heyvalue.com/heycloud/download</web>
+  <downloadurl>https://eitpmdvpblcfsr.s3-us-west-1.amazonaws.com/public/deployments/updates/HeyCloud-35.0.3.1-x64.msi</downloadurl>
+</owncloudclient>
+```
+
+Rules for this file (from `ocupdater.cpp:345-389`):
+- `version`: the HeyCloud MSI's real 4-part version. Offered when it is **>** 3.4.2.20220531 **and >** the
+  user's "skipped" version (`Updater/seenVersion`, set by "Skip this version"). Any 35.x version qualifies.
+- `downloadurl`: direct HTTPS link ending in `/<file>.msi`, no query string (file name = text after the last `/`,
+  saved as `%APPDATA%\HeyValueCloud\<file>.msi`, `:373`). Redirects are followed for the download
+  (`NoLessSafeRedirectPolicy`, `:378`). Must end in `.msi`, or the installer is never started (`:209-231`).
+  If the file already exists locally it is reused without re-downloading (`:374-375`).
+- Empty `downloadurl` → only a dialog with a link to `web` (`:370-371`).
+- `web`: used by that dialog / on failure. `versionstring`: shown in status text and dialogs.
+- Keep it UTF-8; content type doesn't matter. `<owncloudclient/>` = "up to date".
+
+### 7.4 What the user sees, and signature checks
+
+1. Background check finds the update → downloads the MSI → tray notification "Update Check" and status
+   "HeyCloud 35.0.3 available. Restart application to start the update." (`ocupdater.cpp:154-155,196`).
+2. On the **next start** of HeyValueCloud (`handleStartup`, `:503-532`): dialog "New HeyValueCloud update ready —
+   … The updater may ask for additional privileges …" with **OK** only (`performUpdate`, `:100-123`).
+3. OK → PowerShell runs `msiexec /promptrestart /passive /i '<file>.msi' /L*V '%APPDATA%\HeyValueCloud\msi.log'`,
+   then tries to start the **old** exe path; the client quits (`slotStartInstaller`, `:200-233`).
+   `/passive` = progress bar, no questions; a per-machine MSI triggers a **UAC prompt** (users without admin rights
+   cannot complete it — inferred).
+4. MSI major upgrade (same UpgradeCode, D1 a) removes HeyValueCloud and installs HeyCloud.
+5. The old exe path no longer exists → **HeyCloud is not started automatically**, and the old autostart entry
+   (`HKCU\…\Run\HeyValueCloud`) points to a deleted exe. → Stage D must handle this (e.g. MSI launches HeyCloud
+   after an upgrade from HeyValueCloud, and HeyCloud sets its own autostart on first run after migration).
+6. If the install fails, HeyValueCloud stays; on its next start it shows the "update failed" dialog (`:519-525`).
+
+**Signature / hash verification: none.** The Windows path never checks a signature or hash of the downloaded file
+(no such code in `ocupdater.cpp` / `updateinfo.cpp`; a `<signature>` element would be ignored). Protection = HTTPS
+to S3 + Authenticode signature on our MSI (shown by Windows/UAC, not checked by the client).
+
+### 7.5 macOS legacy clients
+
+- Same URL; they expect a Sparkle appcast. Sparkle verifies the DSA signature with the bundled `dsa_pub.pem`.
+- The legacy source's `admin/osx/sparkle/dsa_pub.pem` is **identical to upstream v3.4.2's** (same content, line
+  endings differ; upstream commit 8b96ef53b9 "Add our own dsa_pub.pem" = Nextcloud's public key). Unless the
+  shipped .pkg contains a different key (not inspectable here), the `sparkle:dsaSignature` in today's feed can only
+  verify if it was made with **Nextcloud's** private key — so it cannot verify, and the item is older than 3.4.2.20220531
+  anyway. Legacy macOS clients have never auto-updated either; replacing the feed with the Windows XML costs nothing
+  (they report "could not check").
+
+### 7.6 Rules
+
+- Only publish a HeyCloud MSI in this feed if D1 = (a) (same UpgradeCode). With (b) it would install HeyCloud next
+  to HeyValueCloud → two clients syncing the same folder.
+- Keep this object online for as long as HeyValueCloud installs may exist.
