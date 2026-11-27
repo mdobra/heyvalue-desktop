@@ -1,0 +1,106 @@
+# HeyCloud sign kit - runs on the SIGNING PC (where the code-signing token is).
+#
+#   powershell -ExecutionPolicy Bypass -File sign-and-build.ps1 -CertThumbprint <sha1 of the code-signing cert>
+#   powershell -ExecutionPolicy Bypass -File sign-and-build.ps1 -SignCommand '<your signing command with {file}>'
+#   powershell -ExecutionPolicy Bypass -File sign-and-build.ps1 -DryRun      # no signing: test that WiX links
+#
+# Steps: 1. sign our binaries in .\harvest (they are packed INTO the MSI, so they must be signed first)
+#        2. link the MSI with WiX v3 (candle + light, same as make-msi.bat)   3. sign the MSI
+#        4. verify every signature   5. write out\SHA256SUMS.txt and out\sign-log.txt
+# Send back the whole .\out folder.
+param(
+    [string]$CertThumbprint = "",
+    # Any signing command; {file} is replaced by the quoted file path. Run once per file.
+    [string]$SignCommand = "",
+    [string]$TimestampUrl = "http://timestamp.digicert.com",
+    # Also sign third-party PE files that are not signed yet (Qt, OpenSSL, ...). Default: only HeyCloud's own files.
+    [switch]$AlsoSignThirdParty,
+    [switch]$DryRun
+)
+$ErrorActionPreference = "Stop"
+$kit = $PSScriptRoot
+$harvest = Join-Path $kit "harvest"; $wix = Join-Path $kit "wix"; $out = Join-Path $kit "out"
+$info = Get-Content (Join-Path $kit "kit-info.json") -Raw | ConvertFrom-Json
+New-Item -ItemType Directory -Force $out | Out-Null
+$logFile = Join-Path $out "sign-log.txt"
+"HeyCloud sign kit $($info.msiName)  built from git $($info.gitRevision) on $($info.created)" | Set-Content $logFile
+function Log([string]$m) { $m | Tee-Object -FilePath $logFile -Append | Out-Host }
+
+if (-not $DryRun -and -not $CertThumbprint -and -not $SignCommand) { throw "Give -CertThumbprint or -SignCommand (or -DryRun to only test the build)." }
+if (-not $env:WIX -or -not (Test-Path (Join-Path $env:WIX "bin\light.exe"))) { throw "WiX Toolset v3 not found. Install: winget install --id WiXToolset.WiXToolset -e --version 3.14.1.8722 (then open a new PowerShell)" }
+
+$signtool = $null
+if ($CertThumbprint -and -not $SignCommand) {
+    $signtool = (Get-Command signtool.exe -ErrorAction SilentlyContinue).Source
+    if (-not $signtool) {
+        $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue |
+            Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+    }
+    if (-not $signtool) { throw "signtool.exe not found (install the Windows SDK 'Signing Tools for Desktop Apps', or use -SignCommand)" }
+}
+
+function Invoke-Sign([string]$file, [string]$description = "") {
+    if ($DryRun) { Log "  (dry run) would sign $file"; return }
+    if ($SignCommand) {
+        $cmd = $SignCommand.Replace("{file}", "`"$file`"")
+        Log "  $cmd"
+        # Start-Process passes the command line unchanged (Windows PowerShell would mangle the quotes in "cmd /c $cmd")
+        $o = [IO.Path]::GetTempFileName(); $e = [IO.Path]::GetTempFileName()
+        $p = Start-Process cmd.exe -ArgumentList "/c", $cmd -NoNewWindow -Wait -PassThru -RedirectStandardOutput $o -RedirectStandardError $e
+        Get-Content $o, $e | ForEach-Object { Log "    $_" }
+        Remove-Item $o, $e -ErrorAction SilentlyContinue
+        $global:LASTEXITCODE = $p.ExitCode
+    } else {
+        $a = @("sign", "/sha1", $CertThumbprint, "/fd", "sha256", "/tr", $TimestampUrl, "/td", "sha256")
+        if ($description) { $a += @("/d", $description) }
+        & $signtool @a $file 2>&1 | ForEach-Object { Log "    $_" }
+    }
+    if ($LASTEXITCODE -ne 0) { throw "signing failed for $file ($LASTEXITCODE)" }
+}
+
+# --- 1. sign binaries --------------------------------------------------------------------------
+Log ">> 1. Signing binaries"
+$own = @(Get-ChildItem $harvest -File | Where-Object { $_.Name -match $info.ownBinariesRegex })
+$own += Get-Item (Join-Path $wix "NCMsiHelper64.dll")      # MSI custom-action DLL, also ours
+if ($AlsoSignThirdParty) {
+    $own += Get-ChildItem $harvest -Recurse -File -Include *.exe, *.dll |
+        Where-Object { $_.Name -notmatch $info.ownBinariesRegex -and (Get-AuthenticodeSignature $_.FullName).Status -eq "NotSigned" }
+}
+Log "   $($own.Count) files"
+foreach ($f in $own) { Invoke-Sign $f.FullName }
+
+# --- 2. link the MSI -----------------------------------------------------------------------------
+Log ">> 2. Building the MSI with WiX"
+$productCode = [guid]::NewGuid().ToString().ToUpper()   # new ProductCode per build (make-msi.bat uses uuidgen)
+Log "   ProductCode $productCode"
+Push-Location $wix
+try {
+    & "$env:WIX\bin\candle.exe" -nologo -dcodepage=1252 "-dProductCode=$productCode" -dPlatform=x64 -arch x64 "-dHarvestAppDir=$harvest" -ext WixUtilExtension `
+        NCMsiHelper.wxs WinShellExt.wxs collect.wxs Nextcloud.wxs RegistryCleanupCustomAction.wxs 2>&1 | ForEach-Object { Log "    $_" }
+    if ($LASTEXITCODE -ne 0) { throw "candle failed ($LASTEXITCODE)" }
+    $msi = Join-Path $out $info.msiName
+    & "$env:WIX\bin\light.exe" -nologo -sw1076 -ext WixUIExtension -ext WixUtilExtension "-cultures:en-us;en-us" `
+        NCMsiHelper.wixobj WinShellExt.wixobj collect.wixobj Nextcloud.wixobj RegistryCleanupCustomAction.wixobj -out $msi 2>&1 | ForEach-Object { Log "    $_" }
+    if ($LASTEXITCODE -ne 0) { throw "light failed ($LASTEXITCODE)" }
+} finally { Pop-Location }
+Remove-Item (Join-Path $out "*.wixpdb") -ErrorAction SilentlyContinue
+
+# --- 3. sign the MSI ---------------------------------------------------------------------------------
+Log ">> 3. Signing the MSI"
+Invoke-Sign $msi $info.productName
+
+# --- 4. verify -----------------------------------------------------------------------------------
+Log ">> 4. Verifying signatures"
+$bad = 0
+foreach ($f in @($own.FullName) + $msi) {
+    $sig = Get-AuthenticodeSignature $f
+    $ok = $sig.Status -eq "Valid"
+    if (-not $ok) { $bad++ }
+    Log ("   {0,-8} {1}  {2}" -f $sig.Status, (Split-Path $f -Leaf), $sig.SignerCertificate.Subject)
+}
+if ($bad -and -not $DryRun) { throw "$bad file(s) without a valid signature - do not ship this MSI" }
+
+# --- 5. checksums ---------------------------------------------------------------------------------
+Get-FileHash $msi -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Set-Content (Join-Path $out "SHA256SUMS.txt")
+Log ">> Done: $msi$(if ($DryRun) { '  (DRY RUN - NOT SIGNED, do not ship)' })"
+Log "   Send back the folder: $out"
