@@ -603,5 +603,9 @@ Blueprint fixes needed (craft-blueprints-nextcloud master, local commits b543b92
     (new ProductCode) → signs the MSI → refuses to finish unless every signature is Valid → returns `out\` (MSI,
     SHA256SUMS.txt, sign-log.txt). Tested here without a certificate: `-DryRun` builds an MSI identical in identity and
     file count (2065) to package.ps1's; `-SignCommand` passes quoted paths and the safety check stops on unsigned files.
+    Every signature is timestamped (default http://timestamp.sectigo.com, `-TimestampUrl`); the final check rejects
+    unsigned or untimestamped files. `make-sign-kit.ps1` prints the zip's SHA-256 (also `<zip>.sha256` next to the zip)
+    — send it to the signer separately (phone/Signal); the README makes them check it before unzipping, and the script
+    lists the files to sign and asks for `YES`. README covers SafeNet "Enable single logon" (PIN once).
     Not yet tested with a real token/cloud signer.
 - Wordmark installer images.
