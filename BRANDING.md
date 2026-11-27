@@ -594,5 +594,14 @@ Blueprint fixes needed (craft-blueprints-nextcloud master, local commits b543b92
 
 ### Open
 
-- Code signing: `-CertThumbprint` path written but not tested (no certificate on this PC). Feed switch requires a signed MSI.
+- Code signing: no certificate/token on the build PC. Two ways:
+  - token on the build PC: `scripts\package.ps1 -CertThumbprint <sha1>` (written, untested).
+  - **remote signer (sign kit)**: `powershell -File scripts\sign-kit\make-sign-kit.ps1 -Version 35.0` after package.ps1 →
+    `C:\heyvalue\build\35.0-package\sign-kit\HeyCloud-<ver>-x64-sign-kit.zip` (89.5 MB for 35.0.3.0). The signer runs
+    `sign-and-build.ps1 -CertThumbprint <sha1>` or `-SignCommand '<tool … {file}>'` (instructions in the kit's README.md):
+    signs our 10 binaries (heycloud*.exe/dll, 3 shell-extension DLLs, NCMsiHelper64.dll) → links the MSI with WiX 3.14
+    (new ProductCode) → signs the MSI → refuses to finish unless every signature is Valid → returns `out\` (MSI,
+    SHA256SUMS.txt, sign-log.txt). Tested here without a certificate: `-DryRun` builds an MSI identical in identity and
+    file count (2065) to package.ps1's; `-SignCommand` passes quoted paths and the safety check stops on unsigned files.
+    Not yet tested with a real token/cloud signer.
 - Wordmark installer images.

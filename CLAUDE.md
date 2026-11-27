@@ -176,7 +176,8 @@ Installer (Stage D, see BRANDING.md §12):
 ```powershell
 powershell -File scripts\package.ps1 -Version 35.0                    # Craft build + collect + WiX MSI
 powershell -File scripts\package.ps1 -Version 35.0 -SkipBuild         # re-package the last Craft build
-powershell -File scripts\package.ps1 -Version 35.0 -VersionBuild 1 -CertThumbprint <sha1>
+powershell -File scripts\package.ps1 -Version 35.0 -VersionBuild 1 -CertThumbprint <sha1>   # token on this PC
+powershell -File scripts\sign-kit\make-sign-kit.ps1 -Version 35.0   # zip for the remote signer (token abroad)
 ```
 
 Output: `C:\heyvalue\build\<version>-package\HeyCloud-<ver>-x64.msi`. Install tests only in Windows Sandbox:
