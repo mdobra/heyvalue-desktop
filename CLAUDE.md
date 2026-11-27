@@ -167,8 +167,21 @@ powershell -File scripts\build.ps1 -Version 35.0 -Run       # build, then launch
 powershell -File scripts\build.ps1 -Version 35.0 -NoDev     # NEXTCLOUD_DEV=OFF, full install works
 ```
 
-Dev builds: `cmake --install` fails on an upstream bug (missing `theme/<exe>dev.VisualElementsManifest.xml`);
-build.ps1 reports it as a warning and runs the client from `<build dir>\bin`. Use `-NoDev` for a complete install.
+Dev builds install normally on heyvalue/* branches (theme/heyclouddev.VisualElementsManifest.xml). On an unbranded
+baseline `cmake --install` fails (upstream lacks `nextclouddev.VisualElementsManifest.xml`); build.ps1 then warns and
+runs the client from `<build dir>\bin`.
+
+Installer (Stage D, see BRANDING.md §12):
+
+```powershell
+powershell -File scripts\package.ps1 -Version 35.0                    # Craft build + collect + WiX MSI
+powershell -File scripts\package.ps1 -Version 35.0 -SkipBuild         # re-package the last Craft build
+powershell -File scripts\package.ps1 -Version 35.0 -VersionBuild 1 -CertThumbprint <sha1>
+```
+
+Output: `C:\heyvalue\build\<version>-package\HeyCloud-<ver>-x64.msi`. Install tests only in Windows Sandbox:
+double-click `scripts\sandbox\heycloud-test.wsb` (results in `<version>-package\sandbox-results`). Never install
+test MSIs on the dev PC.
 
 `-Version` is one of `35.0`, `4.0`, `3.17`. The script loads craftenv.ps1 itself if MSVC isn't loaded.
 Dev builds use `-DNEXTCLOUD_DEV=ON` (separate config dir, can run next to an installed client).

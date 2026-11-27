@@ -16,6 +16,7 @@ Contents
 9. Stage C change list (planned)
 10. TODO / open items
 11. Stage C status (35.0)
+12. Stage D — installer (35.0)
 
 ---
 
@@ -493,6 +494,7 @@ shell-extension DLL version resources (§2.2, `.rc` files in shell_integration/ 
 - macOS: DEVELOPMENT_TEAM, Sparkle public key (`cmake/modules/MacOSXBundleInfo.plist.in:52-55`) — out of scope for Windows.
 
 ## 11. Stage C status (35.0)
+12. Stage D — installer (35.0)
 
 ### Applied (old → new)
 
@@ -537,3 +539,60 @@ shell-extension DLL version resources (§2.2, `.rc` files in shell_integration/ 
 - URL scheme: **stays `nc`** (Mircea, 2026-11-26). Nextcloud's web UI opens "Edit locally" via `nc://open/…`; `heycloud://` would break that. Accepted trade-off: on a PC with both clients, `nc://` goes to the last one registered, and uninstalling either removes the registration.
 - Shell-extension DLL version resources: **done** (Mircea, 2026-11-26). CfApiShellExtensions.dll, NCContextMenu.dll, NCOverlays.dll (+ NCUtil) → Company "HeyValue", Copyright "HeyCloud © HeyValue. Based on Nextcloud, GPL-2.0-or-later", Product "HeyCloud shell extension". CfApiShellIntegration.rc got `#pragma code_page(65001)` (UTF-8 source); the three shell_integration .rc files stay UTF-16. heycloud.exe already shows Company "HeyValue" (APPLICATION_VENDOR), copyright "(c) 2026" from upstream version.rc.in.
 - `.clang-format` needs clang-format ≥ 21 (`EnumTrailingComma`); the pre-commit hook installed by CMake fails with 20.1.7. The 4 Stage C C++ commits were made with `--no-verify` (approved by Mircea once; lines checked with clang-format 20). Future C++ commits: ask again, or install clang-format ≥ 21.
+## 12. Stage D — installer (35.0)
+
+### How it is built (`scripts/package.ps1`)
+
+```powershell
+powershell -File scripts\package.ps1 -Version 35.0                          # build + collect + MSI
+powershell -File scripts\package.ps1 -Version 35.0 -VersionBuild 1          # 35.0.3.1 (raise per release)
+powershell -File scripts\package.ps1 -Version 35.0 -UpdateUrl https://updates.heyvalue.com/
+powershell -File scripts\package.ps1 -Version 35.0 -SkipBuild               # re-package last Craft build
+powershell -File scripts\package.ps1 -Version 35.0 -CertThumbprint <sha1>   # + Authenticode signing
+```
+
+1. Craft `--configure/--make/--install nextcloud-client` with `srcDir` = the worktree and
+   `-DBUILD_WIN_MSI=ON -DBUILD_TESTING=OFF -DAPPLICATION_UPDATE_URL=… -DMIRALL_VERSION_BUILD=…` (no NEXTCLOUD_DEV).
+   Nothing is merged into C:\CraftRoot (no `--qmerge`).
+2. Craft `--package` with `[Packager]PackageType=CreateArchivePackager` → `C:\CraftRoot\build\nextcloud-client\archive`
+   (client + every runtime dependency, Qt plugins/QML moved into bin).
+3. Harvest dir `C:\heyvalue\build\35.0-package\harvest` = `archive\bin\*` + `archive\i18n` + `sync-exclude.lst`
+   (the Windows client reads it next to the exe) + `HeyCloud.ico` (from the Craft build dir).
+4. `make-msi.bat` (WiX 3.14.1.8722, `%WIX%`) in `…\35.0-package\msi-work` → `…\35.0-package\HeyCloud-35.0.3.<build>-x64.msi`.
+   English only (WISUBSTG not set).
+
+Blueprint fixes needed (craft-blueprints-nextcloud master, local commits b543b92 and fa357d5, **not pushed**):
+`blacklist.txt` kept only nextcloud*.exe (heycloud.exe was dropped); `nextcloud-client.py` lacked `import os`
+(`craft --package` failed with NameError on current Craft).
+
+### Installer changes (admin/win/msi)
+
+| What | Where | Detail |
+|---|---|---|
+| Images | gui/banner.bmp, gui/dialog.bmp (sources branding/installer/*.svg) | HeyCloud logo, #FE6540 panel; wordmark version later |
+| Identity | via CMake (OEM.wxi) | ProductName HeyCloud, Manufacturer HeyValue, `Program Files\HeyCloud`, shortcuts "HeyCloud", ARP links https://heyvalue.com/, UpgradeCode = legacy |
+| Unsupported Windows | Nextcloud.wxs LaunchCondition, OEM.wxi.in `MinWindowsBuild` | `Installed OR (WINDOWSBUILD >= 17763)` from HKLM\…\Windows NT\CurrentVersion\CurrentBuildNumber; message "HeyCloud requires 64-bit Windows 10 version 1809 (build 17763) or later." Checked before any change. 32-bit Windows is refused by Windows Installer itself (x64 package). |
+| Legacy restart gap | Nextcloud.wxs, LegacyMigration.js | AppSearch (before RemoveExistingProducts) finds `HKLM\Software\HeyValueCloud\HeyValueCloud` (32-bit view) and `HKCU\…\Run\HeyValueCloud`. After InstallFinalize, as the installing user: `MigrateLegacyAutostart` removes Run\HeyValueCloud and writes Run\HeyCloud = `<INSTALLDIR>heycloud.exe` (client's own format); `LaunchApplication` starts HeyCloud when upgrading from the legacy product with UILevel < 5 (the 3.4.2 updater uses `msiexec /passive`). `LAUNCH=0` disables the start. Not tied to a component, so later HeyCloud upgrades don't remove the autostart. |
+| File name | msi/CMakeLists.txt | empty version suffix no longer gives `HeyCloud-35.0.3.0--x64.msi` |
+
+### Tested (2026-11-27, on the dev PC, nothing installed)
+
+| Test | Result |
+|---|---|
+| `powershell -File scripts\package.ps1 -Version 35.0` (full run) | exit 0 → `HeyCloud-35.0.3.0-x64.msi`, 75.6 MB, ProductName HeyCloud, Manufacturer HeyValue, ProductVersion 35.0.3.0, UpgradeCode {428A71CC-B73A-49B6-AA18-4CE3B296E0EE}, 2065 files, NotSigned |
+| MSI tables (read-only) | LaunchCondition, Upgrade (legacy code), RegLocators, custom actions and their sequence (Migrate/Launch after InstallFinalize), shortcuts, HKLM keys, 6 new shell-extension CLSIDs and HeyCloud overlay names — as designed |
+| Launch condition semantics (Installer.OpenPackage + AppSearch + EvaluateCondition, no install) | WINDOWSBUILD=26200 → allowed; condition with 99999 → refused; WINDOWSBUILD=9600 → refused (integer comparison, not string) |
+| `msiexec /a` (admin extract to scratch, nothing registered) + start `heycloud.exe` with PATH = System32 only, no Qt/Craft variables, scratch `--confdir` | client runs, 81 modules loaded from the app dir, none from C:\CraftRoot; QML wizard renders. `heycloudcmd --version` → "HeyCloud version 35.0.3". Note: with the empty scratch config the wizard went straight to "Switch to your browser" (login flow started) — check in the Sandbox run. |
+
+### Still to test (needs Windows Sandbox — not enabled on the dev PC)
+
+`scripts/sandbox/heycloud-test.wsb` + `scripts/sandbox/sandbox-test.ps1` (syntax-checked, **not yet run**):
+- phase `auto`: fresh install/run/uninstall; side by side with the latest official Nextcloud MSI (downloaded in the
+  sandbox); HeyValueCloud 3.4.2 → HeyCloud with `msiexec /passive` (legacy removed, autostart moved, HeyCloud started).
+- phases `legacy-manual` / `legacy-upgrade`: same upgrade with a real login + sync in 3.4.2 (account and folder preserved).
+- Not covered automatically: the actual refusal on an old Windows (semantics verified above).
+
+### Open
+
+- Code signing: `-CertThumbprint` path written but not tested (no certificate on this PC). Feed switch requires a signed MSI.
+- Wordmark installer images.
