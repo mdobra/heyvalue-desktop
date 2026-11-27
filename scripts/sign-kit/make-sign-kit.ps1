@@ -52,5 +52,12 @@ $zip = Join-Path $pkg "sign-kit\$kitName.zip"
 if (Test-Path $zip) { Remove-Item $zip -Force }
 Write-Host ">> Zipping $zip" -ForegroundColor Cyan
 Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zip -CompressionLevel Optimal
+$hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+"$hash  $(Split-Path $zip -Leaf)" | Set-Content "$zip.sha256" -Encoding ASCII   # kept OUTSIDE the zip on purpose
 Write-Host ">> Done: $zip ($([math]::Round((Get-Item $zip).Length / 1MB, 1)) MB), git $gitRev" -ForegroundColor Green
+Write-Host ""
+Write-Host "   SHA-256 of the kit zip (send it to the signer SEPARATELY - phone/Signal, not with the zip):" -ForegroundColor Yellow
+Write-Host "   $hash" -ForegroundColor Yellow
+Write-Host "   (also saved in $zip.sha256)"
+Write-Host ""
 "Binaries the signer will sign:"; (Get-Content (Join-Path $stage "kit-info.json") -Raw | ConvertFrom-Json).ownBinaries | ForEach-Object { "  $_" }

@@ -2,7 +2,21 @@
 
 This kit turns the HeyCloud application files into a **signed** Windows installer (MSI) on the PC that holds the
 code-signing certificate/token. It signs HeyCloud's own program files first (they are packed inside the MSI),
-then builds the MSI, then signs the MSI.
+then builds the MSI, then signs the MSI. Every signature gets a **timestamp**, so it stays valid after the
+certificate expires.
+
+## Step 0 — check the zip BEFORE unzipping or running anything
+
+HeyValue sends you the SHA-256 of the zip **separately** (phone or Signal), never together with the zip.
+In PowerShell, in the folder with the zip:
+
+```powershell
+(Get-FileHash .\HeyCloud-35.0.3.0-x64-sign-kit.zip -Algorithm SHA256).Hash.ToLower()
+```
+
+Compare it character by character with the value you received. **If it differs, stop**: do not unzip, do not run
+anything, and tell HeyValue. (A `.sha256` file that arrives together with the zip is no proof — use the value you
+received separately.)
 
 ## You need (once)
 
@@ -14,29 +28,43 @@ then builds the MSI, then signs the MSI.
      signtool comes with the Windows SDK ("Signing Tools for Desktop Apps"). You need the certificate's
      **SHA-1 thumbprint**: `Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert | Format-List Subject, Thumbprint`
    - **a cloud signing service** (e.g. Azure Trusted Signing, DigiCert KeyLocker, SSL.com eSigner): you need its
-     command line that signs one file. Check your provider's documentation for the exact syntax.
+     command line that signs one file **with an RFC 3161 SHA-256 timestamp**. Check your provider's documentation.
+
+### SafeNet token: ask for the PIN only once
+
+The kit signs about 11 files, and by default a SafeNet token asks for its PIN for each one. To be asked once:
+open **SafeNet Authentication Client Tools** → **Advanced View** (gear icon) → **Client Settings** →
+**Advanced** tab → tick **Enable single logon** → **Save**, then unplug/replug the token (or log off/on).
+Menu names can differ slightly between SafeNet client versions. You can switch it off again after signing.
 
 ## Run
 
-Unzip the kit to a short path, e.g. `C:\sign\HeyCloud-…-sign-kit\`, open PowerShell there and run **one** of:
+Unzip the (checked) kit to a short path, e.g. `C:\sign\HeyCloud-…-sign-kit\`, open PowerShell there and run **one** of:
 
 ```powershell
 # signtool + certificate in the store (EV token plugged in)
 powershell -ExecutionPolicy Bypass -File .\sign-and-build.ps1 -CertThumbprint 0123456789ABCDEF0123456789ABCDEF01234567
 
-# any other signing tool: put {file} where the file path goes (the kit adds the quotes)
-powershell -ExecutionPolicy Bypass -File .\sign-and-build.ps1 -SignCommand 'signtool sign /fd sha256 /tr http://timestamp.digicert.com /td sha256 /dlib C:\path\Azure.CodeSigning.Dlib.dll /dmdf C:\path\metadata.json {file}'
+# any other signing tool: {file} = the file to sign (the kit adds the quotes), {timestamp} = the timestamp server
+powershell -ExecutionPolicy Bypass -File .\sign-and-build.ps1 -SignCommand 'signtool sign /fd sha256 /tr {timestamp} /td sha256 /dlib C:\path\Azure.CodeSigning.Dlib.dll /dmdf C:\path\metadata.json {file}'
 ```
 
-The token may ask for its PIN once per file (about 15 files). To check that WiX works before using the token:
-`powershell -ExecutionPolicy Bypass -File .\sign-and-build.ps1 -DryRun` (builds an **unsigned** test MSI — do not send it).
+The script first **lists the files it will sign** (name, size, date) and the signing command, and asks you to type
+`YES`. It should list about 10 HeyCloud files (`heycloud*.exe`, `heycloud*.dll`, `CfApiShellExtensions.dll`,
+`NCContextMenu.dll`, `NCOverlays.dll`, `NCMsiHelper64.dll`) plus the MSI. If the list looks wrong, type anything
+else to cancel.
 
-Options: `-TimestampUrl <url>` (default http://timestamp.digicert.com), `-AlsoSignThirdParty` (also sign
-Qt/OpenSSL files that have no signature yet — only if HeyValue asks for it).
+Timestamps: by default every signature is timestamped by `http://timestamp.sectigo.com` (SHA-256). Use
+`-TimestampUrl <url>` for another RFC 3161 server (e.g. the one your certificate vendor recommends). At the end the
+script checks that **every** file is signed **and** timestamped and refuses to finish otherwise.
+
+To check that WiX works before using the token: `.\sign-and-build.ps1 -DryRun` (builds an **unsigned** test MSI —
+do not send it). Other options: `-AlsoSignThirdParty` (also sign Qt/OpenSSL files without a signature — only if
+HeyValue asks for it), `-Yes` (no confirmation question).
 
 ## Send back
 
 The whole **`out`** folder: the signed `HeyCloud-…-x64.msi`, `SHA256SUMS.txt` and `sign-log.txt`.
-The script stops with an error if any signature is not valid — then send `out\sign-log.txt` only.
+If the script stops with an error, send `out\sign-log.txt` only.
 
 Do not change anything in `harvest\` or `wix\`.

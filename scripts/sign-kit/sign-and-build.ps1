@@ -1,21 +1,27 @@
 # HeyCloud sign kit - runs on the SIGNING PC (where the code-signing token is).
 #
 #   powershell -ExecutionPolicy Bypass -File sign-and-build.ps1 -CertThumbprint <sha1 of the code-signing cert>
-#   powershell -ExecutionPolicy Bypass -File sign-and-build.ps1 -SignCommand '<your signing command with {file}>'
+#   powershell -ExecutionPolicy Bypass -File sign-and-build.ps1 -SignCommand '<your signing command with {file} and {timestamp}>'
 #   powershell -ExecutionPolicy Bypass -File sign-and-build.ps1 -DryRun      # no signing: test that WiX links
 #
-# Steps: 1. sign our binaries in .\harvest (they are packed INTO the MSI, so they must be signed first)
+# Steps: 0. show the files to sign and ask for confirmation (-Yes skips the question)
+#        1. sign our binaries in .\harvest (they are packed INTO the MSI, so they must be signed first)
 #        2. link the MSI with WiX v3 (candle + light, same as make-msi.bat)   3. sign the MSI
-#        4. verify every signature   5. write out\SHA256SUMS.txt and out\sign-log.txt
+#        4. verify every signature: Valid AND timestamped (an untimestamped signature dies with the certificate)
+#        5. write out\SHA256SUMS.txt and out\sign-log.txt
 # Send back the whole .\out folder.
 param(
     [string]$CertThumbprint = "",
-    # Any signing command; {file} is replaced by the quoted file path. Run once per file.
+    # Any signing command; {file} is replaced by the quoted file path, {timestamp} by -TimestampUrl. Run once per file.
+    # It MUST timestamp (RFC 3161, SHA-256); step 4 rejects signatures without a timestamp.
     [string]$SignCommand = "",
-    [string]$TimestampUrl = "http://timestamp.digicert.com",
+    # RFC 3161 timestamp server used for every signature (signtool /tr ... /td sha256)
+    [string]$TimestampUrl = "http://timestamp.sectigo.com",
     # Also sign third-party PE files that are not signed yet (Qt, OpenSSL, ...). Default: only HeyCloud's own files.
     [switch]$AlsoSignThirdParty,
-    [switch]$DryRun
+    [switch]$DryRun,
+    # do not ask for confirmation before signing (for automation)
+    [switch]$Yes
 )
 $ErrorActionPreference = "Stop"
 $kit = $PSScriptRoot
@@ -23,8 +29,9 @@ $harvest = Join-Path $kit "harvest"; $wix = Join-Path $kit "wix"; $out = Join-Pa
 $info = Get-Content (Join-Path $kit "kit-info.json") -Raw | ConvertFrom-Json
 New-Item -ItemType Directory -Force $out | Out-Null
 $logFile = Join-Path $out "sign-log.txt"
-"HeyCloud sign kit $($info.msiName)  built from git $($info.gitRevision) on $($info.created)" | Set-Content $logFile
-function Log([string]$m) { $m | Tee-Object -FilePath $logFile -Append | Out-Host }
+"HeyCloud sign kit $($info.msiName)  built from git $($info.gitRevision) on $($info.created)" | Set-Content $logFile -Encoding UTF8
+# UTF-8 log (Tee-Object -Append would write UTF-16 into the file in Windows PowerShell)
+function Log([string]$m) { Add-Content -Path $logFile -Value $m -Encoding UTF8; Write-Host $m }
 
 if (-not $DryRun -and -not $CertThumbprint -and -not $SignCommand) { throw "Give -CertThumbprint or -SignCommand (or -DryRun to only test the build)." }
 if (-not $env:WIX -or -not (Test-Path (Join-Path $env:WIX "bin\light.exe"))) { throw "WiX Toolset v3 not found. Install: winget install --id WiXToolset.WiXToolset -e --version 3.14.1.8722 (then open a new PowerShell)" }
@@ -42,7 +49,7 @@ if ($CertThumbprint -and -not $SignCommand) {
 function Invoke-Sign([string]$file, [string]$description = "") {
     if ($DryRun) { Log "  (dry run) would sign $file"; return }
     if ($SignCommand) {
-        $cmd = $SignCommand.Replace("{file}", "`"$file`"")
+        $cmd = $SignCommand.Replace("{timestamp}", $TimestampUrl).Replace("{file}", "`"$file`"")
         Log "  $cmd"
         # Start-Process passes the command line unchanged (Windows PowerShell would mangle the quotes in "cmd /c $cmd")
         $o = [IO.Path]::GetTempFileName(); $e = [IO.Path]::GetTempFileName()
@@ -58,15 +65,23 @@ function Invoke-Sign([string]$file, [string]$description = "") {
     if ($LASTEXITCODE -ne 0) { throw "signing failed for $file ($LASTEXITCODE)" }
 }
 
-# --- 1. sign binaries --------------------------------------------------------------------------
-Log ">> 1. Signing binaries"
+# --- 0. what will be signed, confirmation ------------------------------------------------------
 $own = @(Get-ChildItem $harvest -File | Where-Object { $_.Name -match $info.ownBinariesRegex })
 $own += Get-Item (Join-Path $wix "NCMsiHelper64.dll")      # MSI custom-action DLL, also ours
 if ($AlsoSignThirdParty) {
     $own += Get-ChildItem $harvest -Recurse -File -Include *.exe, *.dll |
         Where-Object { $_.Name -notmatch $info.ownBinariesRegex -and (Get-AuthenticodeSignature $_.FullName).Status -eq "NotSigned" }
 }
-Log "   $($own.Count) files"
+Log ">> Files to sign ($($own.Count) + the MSI $($info.msiName)), timestamp server $TimestampUrl :"
+foreach ($f in $own) { Log ("   {0,-34} {1,10:N0} bytes  {2:yyyy-MM-dd HH:mm}" -f $f.Name, $f.Length, $f.LastWriteTime) }
+Log "   signing with: $(if ($DryRun) { 'nothing (dry run)' } elseif ($SignCommand) { $SignCommand } else { "signtool /sha1 $CertThumbprint /fd sha256 /tr $TimestampUrl /td sha256" })"
+if (-not $Yes) {
+    $answer = Read-Host "Sign these files and build the MSI? Type YES to continue"
+    if ($answer -cne "YES") { Log "Cancelled by the signer."; exit 2 }
+}
+
+# --- 1. sign binaries --------------------------------------------------------------------------
+Log ">> 1. Signing binaries"
 foreach ($f in $own) { Invoke-Sign $f.FullName }
 
 # --- 2. link the MSI -----------------------------------------------------------------------------
@@ -94,11 +109,12 @@ Log ">> 4. Verifying signatures"
 $bad = 0
 foreach ($f in @($own.FullName) + $msi) {
     $sig = Get-AuthenticodeSignature $f
-    $ok = $sig.Status -eq "Valid"
+    $stamped = $null -ne $sig.TimeStamperCertificate
+    $ok = ($sig.Status -eq "Valid") -and $stamped
     if (-not $ok) { $bad++ }
-    Log ("   {0,-8} {1}  {2}" -f $sig.Status, (Split-Path $f -Leaf), $sig.SignerCertificate.Subject)
+    Log ("   {0,-8} {1,-11} {2}  {3}" -f $sig.Status, $(if ($stamped) { "timestamped" } else { "NO-TIMESTAMP" }), (Split-Path $f -Leaf), $sig.SignerCertificate.Subject)
 }
-if ($bad -and -not $DryRun) { throw "$bad file(s) without a valid signature - do not ship this MSI" }
+if ($bad -and -not $DryRun) { throw "$bad file(s) without a valid, timestamped signature - do not ship this MSI" }
 
 # --- 5. checksums ---------------------------------------------------------------------------------
 Get-FileHash $msi -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Set-Content (Join-Path $out "SHA256SUMS.txt")
