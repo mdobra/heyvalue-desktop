@@ -1,0 +1,34 @@
+<!--
+  HeyCloud MSI tests in Windows Sandbox (35.0). Requires the Windows feature "Windows Sandbox"
+  (Containers-DisposableClientVM). Double-click this file; results appear in
+  C:\heyvalue\build\35.0-package\sandbox-results\results-auto.txt
+  Build the MSI first: powershell -File scripts\package.ps1 -Version 35.0
+-->
+<Configuration>
+  <Networking>Enable</Networking>
+  <MappedFolders>
+    <MappedFolder>
+      <HostFolder>C:\heyvalue\build\35.0-package</HostFolder>
+      <SandboxFolder>C:\pkg</SandboxFolder>
+      <ReadOnly>true</ReadOnly>
+    </MappedFolder>
+    <MappedFolder>
+      <HostFolder>C:\heyvalue\build\35.0-package\sandbox-results</HostFolder>
+      <SandboxFolder>C:\results</SandboxFolder>
+      <ReadOnly>false</ReadOnly>
+    </MappedFolder>
+    <MappedFolder>
+      <HostFolder>C:\heyvalue\ref\build</HostFolder>
+      <SandboxFolder>C:\legacy</SandboxFolder>
+      <ReadOnly>true</ReadOnly>
+    </MappedFolder>
+    <MappedFolder>
+      <HostFolder>C:\heyvalue\heyvalue-desktop\scripts\sandbox</HostFolder>
+      <SandboxFolder>C:\tests</SandboxFolder>
+      <ReadOnly>true</ReadOnly>
+    </MappedFolder>
+  </MappedFolders>
+  <LogonCommand>
+    <Command>powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\tests\sandbox-test.ps1 -Phase auto</Command>
+  </LogonCommand>
+</Configuration>
