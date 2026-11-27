@@ -55,6 +55,29 @@
     <!-- Property to disable update checks -->
     <Property Id="SKIPAUTOUPDATE" Value="0" />
 
+    <!-- HeyCloud: refuse to install on unsupported Windows versions (checked before anything is changed) -->
+    <Property Id="WINDOWSBUILD" Secure="yes">
+        <RegistrySearch Id="WindowsCurrentBuild" Type="raw" Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion" Name="CurrentBuildNumber" Win64="$(var.PlatformWin64)" />
+    </Property>
+    <Condition Message="$(var.AppName) requires $(var.MinWindowsText).">Installed OR (WINDOWSBUILD &gt;= $(var.MinWindowsBuild))</Condition>
+
+    <?if $(var.LegacyAppName) != "" ?>
+    <!-- HeyCloud: detect the legacy product before the major upgrade removes it (AppSearch runs first) -->
+    <Property Id="LEGACYINSTALLDIR" Secure="yes">
+        <RegistrySearch Id="LegacyInstallDir" Type="raw" Root="HKLM" Key="Software\$(var.LegacyAppName)\$(var.LegacyAppName)" Win64="no" />
+    </Property>
+    <Property Id="LEGACYAUTOSTART" Secure="yes">
+        <RegistrySearch Id="LegacyAutostart" Type="raw" Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="$(var.LegacyAppName)" />
+    </Property>
+
+    <!-- Legacy autostart -> our autostart (same value format as Utility::setLaunchOnStartup) -->
+    <Binary Id="LegacyMigration" SourceFile="LegacyMigration.js" />
+    <SetProperty Id="MIGRATE_AUTOSTART_FROM" Value="$(var.LegacyAppName)" Before="MigrateLegacyAutostart" Sequence="execute" />
+    <SetProperty Id="MIGRATE_AUTOSTART_TO" Value="$(var.AppName)" Before="MigrateLegacyAutostart" Sequence="execute" />
+    <SetProperty Id="MIGRATE_AUTOSTART_EXE" Value="[INSTALLDIR]$(var.AppExe)" Before="MigrateLegacyAutostart" Sequence="execute" />
+    <CustomAction Id="MigrateLegacyAutostart" BinaryKey="LegacyMigration" JScriptCall="MigrateLegacyAutostart" Return="ignore" Execute="immediate" />
+    <?endif ?>
+
     <!-- Quit / restart application -->
     <util:RestartResource ProcessName="$(var.AppExe)" />
 
@@ -79,6 +102,14 @@
 
         <!-- Uninstall: Cleanup the Registry -->
         <Custom Action="RegistryCleanupCustomAction" After="RemoveFiles">(NOT UPGRADINGPRODUCTCODE) AND (REMOVE="ALL")</Custom>
+
+        <?if $(var.LegacyAppName) != "" ?>
+        <!-- HeyCloud, upgrade from the legacy product (runs as the user, after the install is committed):
+             move its autostart entry to us, and start the client when there is no exit dialog
+             (the legacy updater runs "msiexec /passive"); LAUNCH=0 disables the start. -->
+        <Custom Action="MigrateLegacyAutostart" After="InstallFinalize">LEGACYAUTOSTART AND NOT Installed AND NOT REMOVE</Custom>
+        <Custom Action="LaunchApplication" After="MigrateLegacyAutostart">LEGACYINSTALLDIR AND NOT Installed AND NOT REMOVE AND (UILevel &lt; 5) AND NOT (LAUNCH=0)</Custom>
+        <?endif ?>
     </InstallExecuteSequence>
 
     <!-- "Add or Remove" Programs Entries -->

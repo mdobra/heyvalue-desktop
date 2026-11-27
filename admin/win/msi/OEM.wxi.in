@@ -38,6 +38,16 @@
     <!-- MSI upgrade support -->
     <?define UpgradeCode = "@WIN_MSI_UPGRADE_CODE@" ?>
 
+    <!-- HeyCloud: legacy product replaced by this one (same UpgradeCode, BRANDING.md D1). Empty = no legacy handling.
+         Its MSI wrote HKLM\Software\<name>\<name> (vendor = name) and its client the autostart value Run\<name>. -->
+    <?define LegacyAppName = "@APPLICATION_LEGACY_NAME@" ?>
+
+    <!-- HeyCloud: minimum Windows build (Qt 6: Windows 10 1809 = 17763). Override for tests: candle -dMinWindowsBuild=... -->
+    <?ifndef MinWindowsBuild ?>
+    <?define MinWindowsBuild = "17763" ?>
+    <?endif ?>
+    <?define MinWindowsText = "64-bit Windows 10 version 1809 (build 17763) or later" ?>
+
     <!-- UI resources -->
     <?define UIBannerBmp = "banner.bmp" ?>
     <?define UIDialogBmp = "dialog.bmp" ?>
