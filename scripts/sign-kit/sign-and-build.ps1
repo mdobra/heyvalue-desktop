@@ -94,10 +94,41 @@ try {
         NCMsiHelper.wxs WinShellExt.wxs collect.wxs Nextcloud.wxs RegistryCleanupCustomAction.wxs 2>&1 | ForEach-Object { Log "    $_" }
     if ($LASTEXITCODE -ne 0) { throw "candle failed ($LASTEXITCODE)" }
     $msi = Join-Path $out $info.msiName
-    & "$env:WIX\bin\light.exe" -nologo -sw1076 -ext WixUIExtension -ext WixUtilExtension "-cultures:en-us;en-us" `
-        NCMsiHelper.wixobj WinShellExt.wixobj collect.wixobj Nextcloud.wixobj RegistryCleanupCustomAction.wixobj -out $msi 2>&1 | ForEach-Object { Log "    $_" }
-    if ($LASTEXITCODE -ne 0) { throw "light failed ($LASTEXITCODE)" }
+    $objs = "NCMsiHelper.wixobj", "WinShellExt.wixobj", "collect.wixobj", "Nextcloud.wixobj", "RegistryCleanupCustomAction.wixobj"
+    # installer UI languages, same as make-msi.bat: en-US base MSI + embedded de/fr/it/es transforms
+    $cultures = [ordered]@{ "en-us" = 1033; "de-de" = 1031; "fr-fr" = 1036; "it-it" = 1040; "es-es" = 3082 }
+    foreach ($c in $cultures.Keys) {
+        $target = if ($c -eq "en-us") { $msi } else { Join-Path $wix "$c.msi" }
+        & "$env:WIX\bin\light.exe" -nologo -sw1076 -ext WixUIExtension -ext WixUtilExtension "-cultures:$c;en-us" @objs -out $target 2>&1 | ForEach-Object { Log "    $_" }
+        if ($LASTEXITCODE -ne 0) { throw "light failed for $c ($LASTEXITCODE)" }
+    }
+    foreach ($c in @($cultures.Keys | Where-Object { $_ -ne "en-us" })) {
+        & "$env:WIX\bin\torch.exe" -nologo -p -t language $msi (Join-Path $wix "$c.msi") -out (Join-Path $wix "$c.mst") 2>&1 | ForEach-Object { Log "    $_" }
+        if ($LASTEXITCODE -ne 0) { throw "torch failed for $c ($LASTEXITCODE)" }
+    }
 } finally { Pop-Location }
+# embed the transforms as sub-storages named by language id and list all languages in the package template
+# (what WiSubStg.vbs / WiLangId.vbs from the Windows SDK do; done here via the Windows Installer API)
+$installer = New-Object -ComObject WindowsInstaller.Installer
+$db = $installer.GetType().InvokeMember("OpenDatabase", "InvokeMethod", $null, $installer, @([string]$msi, [int]1))
+$view = $db.GetType().InvokeMember("OpenView", "InvokeMethod", $null, $db, @([string]"SELECT ``Name``,``Data`` FROM _Storages"))
+foreach ($c in @($cultures.Keys | Where-Object { $_ -ne "en-us" })) {
+    $rec = $installer.GetType().InvokeMember("CreateRecord", "InvokeMethod", $null, $installer, @([int]2))
+    $rec.GetType().InvokeMember("StringData", "SetProperty", $null, $rec, @([int]1, [string]$cultures[$c]))
+    $rec.GetType().InvokeMember("SetStream", "InvokeMethod", $null, $rec, @([int]2, [string](Join-Path $wix "$c.mst")))
+    $view.GetType().InvokeMember("Modify", "InvokeMethod", $null, $view, @([int]3, $rec))   # msiViewModifyAssign
+}
+$view.GetType().InvokeMember("Close", "InvokeMethod", $null, $view, $null) | Out-Null
+$si = $db.GetType().InvokeMember("SummaryInformation", "GetProperty", $null, $db, @([int]20))
+$platform = ($si.GetType().InvokeMember("Property", "GetProperty", $null, $si, @([int]7)) -split ";")[0]
+$si.GetType().InvokeMember("Property", "SetProperty", $null, $si, @([int]7, [string]("$platform;" + (@($cultures.Values) -join ","))))
+$si.GetType().InvokeMember("Persist", "InvokeMethod", $null, $si, $null) | Out-Null
+$db.GetType().InvokeMember("Commit", "InvokeMethod", $null, $db, $null) | Out-Null
+# release every COM object, otherwise the MSI stays locked and signing/verifying it fails
+foreach ($o in @($rec, $view, $si, $db, $installer)) { if ($o) { [void][System.Runtime.InteropServices.Marshal]::FinalReleaseComObject($o) } }
+$rec = $view = $si = $db = $installer = $null
+[GC]::Collect(); [GC]::WaitForPendingFinalizers()
+Log "   languages: $((@($cultures.Keys)) -join ", ") (transforms embedded)"
 Remove-Item (Join-Path $out "*.wixpdb") -ErrorAction SilentlyContinue
 
 # --- 3. sign the MSI ---------------------------------------------------------------------------------

@@ -2,7 +2,7 @@
 
 This kit turns the HeyCloud application files into a **signed** Windows installer (MSI) on the PC that holds the
 code-signing certificate/token. It signs HeyCloud's own program files first (they are packed inside the MSI),
-then builds the MSI, then signs the MSI. Every signature gets a **timestamp**, so it stays valid after the
+then builds the MSI (English with German, French, Italian and Spanish installer screens, like the official Nextcloud MSI), then signs the MSI. Every signature gets a **timestamp**, so it stays valid after the
 certificate expires.
 
 ## Step 0 — check the zip BEFORE unzipping or running anything
