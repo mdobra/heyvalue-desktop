@@ -1,0 +1,220 @@
+{
+  "_comment": "Components shipped with HeyCloud (Windows). Used by make-notices.ps1 to write THIRD-PARTY-NOTICES.txt. 'files' = regexes (case-insensitive) on paths relative to the app folder; every shipped EXE/DLL must match exactly one component or packaging fails. 'version' is checked against Craft's install.db when 'craftPackage' is set. 'texts' are relative to this folder (licenses/) or to the repo root when they start with '/'. License texts were fetched from each project's tag for the shipped version (see README.md).",
+  "components": [
+    {
+      "name": "HeyCloud desktop client (based on the Nextcloud desktop client)",
+      "version": "@APPVERSION@",
+      "license": "GPL-2.0-or-later",
+      "copyright": "HeyCloud: HeyValue. Nextcloud desktop client: Nextcloud GmbH and Nextcloud contributors; ownCloud GmbH.",
+      "homepage": "https://github.com/mdobra/heyvalue-desktop",
+      "files": ["^heycloud[^\\\\]*\\.(exe|dll)$", "^(NCContextMenu|NCOverlays|CfApiShellExtensions)\\.dll$"],
+      "texts": ["/LICENSES/GPL-2.0-or-later.txt"],
+      "note": "Contains kmessagewidget and parts of Kirigami (KDE, LGPL-2.0-or-later), see the KDE Frameworks section for the license text."
+    },
+    {
+      "name": "Qt",
+      "craftPackage": "libs/qt6/qtbase",
+      "version": "6.12.0",
+      "license": "LGPL-3.0-only",
+      "copyright": "The Qt Company Ltd. and other contributors",
+      "homepage": "https://www.qt.io/ (source: https://download.qt.io/official_releases/qt/)",
+      "files": ["^Qt6(?!keychain)[^\\\\]*\\.dll$", "^[^\\\\]+\\\\.+\\.dll$"],
+      "texts": ["Qt-LGPL-3.0-only.txt", "Qt-GPL-3.0-only.txt"],
+      "note": "Modules qtbase, qtdeclarative, qt5compat, qtsvg, qtwebsockets, qtshadertools, used under the GNU LGPL v3 (the LGPL v3 incorporates the GPL v3, both texts follow). Qt contains third-party code under other licenses, listed at https://doc.qt.io/qt-6/licenses-used-in-qt.html. You may replace the Qt libraries in the installation folder with your own builds of the same Qt version."
+    },
+    {
+      "name": "KDE Frameworks: KArchive (and kmessagewidget / Kirigami parts in the client)",
+      "craftPackage": "kde/frameworks/tier1/karchive",
+      "version": "6.32.0",
+      "license": "LGPL-2.0-or-later",
+      "copyright": "KDE e.V. and the KArchive / KDE contributors",
+      "homepage": "https://invent.kde.org/frameworks/karchive",
+      "files": ["^KF6Archive\\.dll$"],
+      "texts": ["KArchive-LGPL-2.0-or-later.txt"]
+    },
+    {
+      "name": "OpenSSL",
+      "craftPackage": "libs/openssl",
+      "version": "3.6.5",
+      "license": "Apache-2.0",
+      "copyright": "The OpenSSL Project Authors",
+      "homepage": "https://www.openssl.org/",
+      "files": ["^libcrypto-3-x64\\.dll$", "^libssl-3-x64\\.dll$"],
+      "texts": ["OpenSSL-LICENSE.txt"]
+    },
+    {
+      "name": "ICU - International Components for Unicode",
+      "craftPackage": "libs/icu",
+      "version": "78.3",
+      "license": "Unicode-3.0",
+      "copyright": "Unicode, Inc. and others",
+      "homepage": "https://icu.unicode.org/",
+      "files": ["^icu(dt|in|uc)\\d+\\.dll$"],
+      "texts": ["ICU-LICENSE.txt"]
+    },
+    {
+      "name": "QtKeychain",
+      "craftPackage": "qt-libs/qtkeychain",
+      "version": "0.18.0",
+      "license": "BSD-3-Clause",
+      "copyright": "Frank Osterfeld and contributors",
+      "homepage": "https://github.com/frankosterfeld/qtkeychain",
+      "files": ["^qt6keychain\\.dll$"],
+      "texts": ["qtkeychain-COPYING.txt"]
+    },
+    {
+      "name": "libp11",
+      "craftPackage": "libs/libp11",
+      "version": "0.4.21",
+      "license": "LGPL-2.1-or-later",
+      "copyright": "OpenSC project",
+      "homepage": "https://github.com/OpenSC/libp11",
+      "files": ["^libp11\\.dll$"],
+      "texts": ["libp11-COPYING.txt"]
+    },
+    {
+      "name": "KDSingleApplication",
+      "craftPackage": "libs/kdsingleapplication",
+      "version": "1.2.0",
+      "license": "MIT",
+      "copyright": "Klarälvdalens Datakonsult AB, a KDAB Group company",
+      "homepage": "https://github.com/KDAB/KDSingleApplication",
+      "files": ["^kdsingleapplication-qt6\\.dll$"],
+      "texts": ["KDSingleApplication-MIT.txt"]
+    },
+    {
+      "name": "zlib",
+      "craftPackage": "libs/zlib",
+      "version": "1.3.1",
+      "license": "Zlib",
+      "copyright": "Jean-loup Gailly and Mark Adler",
+      "homepage": "https://zlib.net/",
+      "files": ["^zlib1\\.dll$"],
+      "texts": ["zlib-LICENSE.txt"]
+    },
+    {
+      "name": "Zstandard (zstd)",
+      "craftPackage": "libs/libzstd",
+      "version": "1.5.7",
+      "license": "BSD-3-Clause",
+      "copyright": "Meta Platforms, Inc. and affiliates",
+      "homepage": "https://github.com/facebook/zstd",
+      "files": ["^zstd\\.dll$"],
+      "texts": ["zstd-LICENSE.txt"],
+      "note": "zstd is dual-licensed BSD-3-Clause / GPL-2.0; used under BSD-3-Clause."
+    },
+    {
+      "name": "XZ Utils (liblzma)",
+      "craftPackage": "libs/liblzma",
+      "version": "5.8.4",
+      "license": "0BSD",
+      "copyright": "Lasse Collin, Jia Tan and others",
+      "homepage": "https://tukaani.org/xz/",
+      "files": ["^liblzma\\.dll$"],
+      "texts": ["xz-COPYING.txt", "xz-COPYING.0BSD.txt"]
+    },
+    {
+      "name": "bzip2",
+      "craftPackage": "libs/libbzip2",
+      "version": "1.0.8",
+      "license": "bzip2-1.0.6",
+      "copyright": "Julian R Seward",
+      "homepage": "https://sourceware.org/bzip2/",
+      "files": ["^bz2\\.dll$"],
+      "texts": ["bzip2-LICENSE.txt"]
+    },
+    {
+      "name": "libb2 (BLAKE2)",
+      "craftPackage": "libs/libb2",
+      "version": "0.98.1",
+      "license": "CC0-1.0",
+      "copyright": "Samuel Neves and the BLAKE2 authors",
+      "homepage": "https://github.com/BLAKE2/libb2",
+      "files": ["^b2-1\\.dll$"],
+      "texts": ["libb2-COPYING.txt"]
+    },
+    {
+      "name": "Brotli",
+      "craftPackage": "libs/brotli",
+      "version": "1.2.1",
+      "license": "MIT",
+      "copyright": "The Brotli Authors",
+      "homepage": "https://github.com/google/brotli",
+      "files": ["^brotli(common|dec)\\.dll$"],
+      "texts": ["brotli-LICENSE.txt"]
+    },
+    {
+      "name": "PCRE2",
+      "craftPackage": "libs/pcre2",
+      "version": "10.44",
+      "license": "BSD-3-Clause WITH PCRE2-exception",
+      "copyright": "University of Cambridge, Philip Hazel and others",
+      "homepage": "https://github.com/PCRE2Project/pcre2",
+      "files": ["^pcre2-16\\.dll$"],
+      "texts": ["pcre2-LICENCE.txt"]
+    },
+    {
+      "name": "libpng",
+      "craftPackage": "libs/libpng",
+      "version": "1.6.45",
+      "license": "libpng-2.0",
+      "copyright": "Cosmin Truta and the PNG Reference Library Authors; Glenn Randers-Pehrson; and others",
+      "homepage": "http://www.libpng.org/pub/png/libpng.html",
+      "files": ["^libpng16\\.dll$"],
+      "texts": ["libpng-LICENSE.txt"]
+    },
+    {
+      "name": "libjpeg-turbo",
+      "craftPackage": "libs/libjpeg-turbo",
+      "version": "3.2.0",
+      "license": "IJG AND BSD-3-Clause AND Zlib",
+      "copyright": "The libjpeg-turbo Project; Independent JPEG Group (Thomas G. Lane, Guido Vollbeding)",
+      "homepage": "https://libjpeg-turbo.org/",
+      "files": ["^jpeg62\\.dll$"],
+      "texts": ["libjpeg-turbo-LICENSE.md", "libjpeg-turbo-README.ijg.txt"],
+      "note": "This software is based in part on the work of the Independent JPEG Group."
+    },
+    {
+      "name": "FreeType",
+      "craftPackage": "libs/freetype",
+      "version": "2.14.1",
+      "license": "FTL",
+      "copyright": "The FreeType Project (David Turner, Robert Wilhelm, Werner Lemberg)",
+      "homepage": "https://freetype.org/",
+      "files": ["^freetype\\.dll$"],
+      "texts": ["freetype-LICENSE.txt", "freetype-FTL.txt"],
+      "note": "Portions of this software are copyright The FreeType Project (www.freetype.org). All rights reserved. Used under the FreeType License (FTL)."
+    },
+    {
+      "name": "HarfBuzz",
+      "craftPackage": "libs/harfbuzz",
+      "version": "11.2.0",
+      "license": "MIT-Modern-Variant",
+      "copyright": "The HarfBuzz authors",
+      "homepage": "https://harfbuzz.github.io/",
+      "files": ["^harfbuzz\\.dll$"],
+      "texts": ["harfbuzz-COPYING.txt"]
+    },
+    {
+      "name": "SQLite",
+      "craftPackage": "libs/sqlite",
+      "version": "3.50.4",
+      "license": "blessing (public domain)",
+      "copyright": "none - the SQLite source code is in the public domain",
+      "homepage": "https://sqlite.org/",
+      "files": ["^libsqlite\\.dll$"],
+      "texts": [],
+      "note": "SQLite is in the public domain (https://sqlite.org/copyright.html). No license text is required."
+    },
+    {
+      "name": "Microsoft Visual C++ runtime",
+      "version": "14.44",
+      "license": "Microsoft Software License Terms (Visual Studio redistributable code)",
+      "copyright": "Microsoft Corporation",
+      "homepage": "https://learn.microsoft.com/cpp/windows/redistributing-visual-cpp-files",
+      "files": ["^(msvcp140[^\\\\]*|vcruntime140[^\\\\]*|concrt140|vccorlib140|vcomp140)\\.dll$"],
+      "texts": [],
+      "note": "Redistributable files of Microsoft Visual Studio 2022, distributed as permitted by the Visual Studio license terms."
+    }
+  ]
+}
