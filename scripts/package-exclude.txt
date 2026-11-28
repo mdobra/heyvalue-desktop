@@ -1,0 +1,58 @@
+# Files removed from the harvest dir before the MSI is built (decision 2, docs/size-comparison-35.0.3.md).
+# One regular expression per line, matched case-insensitively against the path relative to the app folder
+# (backslashes, e.g. "qmlls\qmllsquickplugin.dll"). Lines starting with # are comments.
+#
+# Rules:
+# - Only files proven unused: not imported (directly or indirectly) by anything the client loads, checked with
+#   dumpbin, and not loaded by name at runtime. package.ps1 re-checks after filtering that every remaining
+#   EXE/DLL finds all its imports in the app folder or in Windows; it fails otherwise.
+# - Never list Qt plugins from platforms\ tls\ imageformats\ styles\ sqldrivers\ iconengines\ generic\
+#   networkinformation\ (Qt may load any of them at runtime) or QML module plugins the client can import.
+
+# --- debug symbols never go into the MSI (archived separately as symbols-<version>) ---
+\.pdb$
+
+# --- ICU: unversioned copies (byte-identical to the *78.dll files, imported by nothing) ---
+^icu(dt|in|uc|io|tu|test)\.dll$
+# ICU libraries Qt doesn't use (Qt imports icuuc/icuin/icudt only)
+^icu(io|tu|test)\d+\.dll$
+
+# --- GLib / Cairo / gettext / libxml2 family: Craft runtime deps of harfbuzz/gettext, imported by nothing we load ---
+^(glib|gio|gobject|girepository|gmodule|gthread)-2\.0-0\.dll$
+^ffi-\d+\.dll$
+^pcre2-(8|32|posix)\.dll$
+^(intl-\d+|iconv|asprintf-\d+|textstyle-\d+|unistring-\d+)\.dll$
+^gettext(lib|po|src)-[\d-]+\.dll$
+^libxml2\.dll$
+^cairo(-2|-gobject-2|-script-interpreter-2)\.dll$
+^pixman-1-0\.dll$
+^harfbuzz-(subset|cairo|icu)\.dll$
+^turbojpeg\.dll$
+^spng\.dll$
+^brotlienc\.dll$
+
+# --- libp11's OpenSSL engine: the client uses the libp11 API (libp11.dll) directly ---
+^pkcs11\.dll$
+
+# --- Qt modules nothing imports (checked against all Qt and QML plugins we ship) ---
+^Qt6(DBus|PrintSupport|QuickWidgets|OpenGLWidgets|SvgWidgets|Concurrent|QmlCompiler|Test|QuickTest)\.dll$
+
+# --- QML developer tools / test modules ---
+^qmlls\\
+^QtTest\\
+^QmlTime\\
+
+# --- C++ AMP runtime (unused) ---
+^vcamp140\.dll$
+
+# --- gettext/ICU data, logging-category files ---
+^data\\
+
+# --- build and developer scripts that Craft collects into bin ---
+^qt-cmake[^\\]*\.bat$
+^qt-configure-module\.bat$
+^qt-internal-[^\\]*\.bat$
+^qt_cyclonedx_generator\.py$
+^qt-android-runner\.py$
+^[^\\]*-config$
+^(autopoint|gettextize|gettext\.sh|po-fetch|spit|glib-genmarshal|glib-mkenums|gdbus-codegen|gtester-report|c_rehash\.pl)$

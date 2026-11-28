@@ -10,8 +10,13 @@
 #   1. craft --configure/--make/--install nextcloud-client   (source = this worktree, -DBUILD_WIN_MSI=ON)
 #   2. craft --package nextcloud-client with [Packager]PackageType=CreateArchivePackager
 #      -> C:\CraftRoot\build\nextcloud-client\archive   (client + all runtime dependencies)
-#   3. harvest dir = archive\bin\* + archive\i18n + sync-exclude.lst + <icon>.ico   (flat, exe at the root)
+#   3. harvest dir = archive\bin\* + archive\i18n + sync-exclude.lst + <icon>.ico   (flat, exe at the root),
+#      minus scripts\package-exclude.txt, plus qt.conf + Qt/QtKeychain translations + THIRD-PARTY-NOTICES.txt;
+#      then every EXE/DLL must find all its imports in the app folder or in Windows (else the build fails)
 #   4. make-msi.bat (WiX v3, %WIX%) from the installed msi\ folder -> <out>\<APPLICATION_SHORTNAME>-<ver>-x64.msi
+#      (en-US + de/fr/it/es transforms when the Windows SDK scripts WiSubStg.vbs / WiLangId.vbs are found)
+#   5. debug symbols (archive-dbg) -> <out>\symbols-<ver>\   (never in the MSI)
+# Release link flags come from scripts\release-flags.cmake (/OPT:REF /OPT:ICF, no /INCREMENTAL).
 #
 # Requirements: Craft (C:\CraftRoot), WiX Toolset v3.14 (%WIX%), Inkscape on PATH (icons),
 # blueprints master with the HeyCloud fixes (blacklist keeps heycloud*.exe, 'import os').
@@ -64,7 +69,15 @@ if (-not (Get-Command craft -CommandType Function -ErrorAction SilentlyContinue)
 $inkscapeBin = "C:\Program Files\Inkscape\bin"
 if ((Test-Path $inkscapeBin) -and ($env:PATH -notlike "*$inkscapeBin*")) { $env:PATH = "$inkscapeBin;$env:PATH" }
 
-$cmakeArgs = "-DBUILD_WIN_MSI=ON -DBUILD_TESTING=OFF -DAPPLICATION_UPDATE_URL=$UpdateUrl -DMIRALL_VERSION_BUILD=$VersionBuild"
+$releaseFlags = Join-Path $src "scripts\release-flags.cmake"
+if (-not (Test-Path $releaseFlags)) { throw "missing $releaseFlags" }
+if ($releaseFlags -match "\s") { throw "Path with spaces not supported by Craft args: $releaseFlags" }
+$cmakeArgs = "-C $releaseFlags -DBUILD_WIN_MSI=ON -DBUILD_TESTING=OFF -DAPPLICATION_UPDATE_URL=$UpdateUrl -DMIRALL_VERSION_BUILD=$VersionBuild"
+
+# source state recorded in THIRD-PARTY-NOTICES.txt (release builds must come from a clean, committed tree)
+$commit = (git -C $src rev-parse HEAD).Trim()
+$dirty = @(git -C $src status --porcelain)
+if ($dirty.Count) { Write-Warning "Working tree of $src is not clean ($($dirty.Count) changes) - do not release this build"; $commit += "-dirty" }
 $craftOpts = @(
     "--options", "nextcloud-client.srcDir=$src",
     "--options", "nextcloud-client.devMode=False",
@@ -102,6 +115,53 @@ $ico = Get-ChildItem (Join-Path $craftBuild "work") -Recurse -Filter $appIcon | 
 if (-not $ico) { throw "$appIcon not found in the Craft build dir" }
 Copy-Item $ico.FullName $harvest
 if (-not (Test-Path (Join-Path $harvest $appExe))) { throw "$appExe missing in harvest dir" }
+$verFull = Get-OemValue "VerFull"; $verMajor = Get-OemValue "VerMajor"; $verMinor = Get-OemValue "VerMinor"; $verRev = Get-OemValue "VerRevision"; $verBuild = Get-OemValue "VerBuild"
+$appVersion = "$verMajor.$verMinor.$verRev.$verBuild"
+$releaseTag = "heycloud-$appVersion"
+
+# --- remove unused files (scripts\package-exclude.txt) ---------------------------------------------
+$excludeRx = Get-Content (Join-Path $src "scripts\package-exclude.txt") | ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith("#") }
+$removed = Get-ChildItem $harvest -Recurse -File | Where-Object { $rel = $_.FullName.Substring($harvest.Length + 1); $excludeRx | Where-Object { $rel -match $_ } | Select-Object -First 1 }
+Write-Host (">> Excluding {0} files ({1:N1} MB) per package-exclude.txt" -f @($removed).Count, (($removed | Measure-Object Length -Sum).Sum / 1MB)) -ForegroundColor Cyan
+$removed | Remove-Item -Force
+Get-ChildItem $harvest -Recurse -Directory | Sort-Object { $_.FullName.Length } -Descending | Where-Object { -not (Get-ChildItem $_.FullName -Force) } | Remove-Item -Force
+
+# --- qt.conf + Qt translations (QLibraryInfo::TranslationsPath = <app>\translations) ---------------------
+Copy-Item (Join-Path $src "admin\win\nsi\qt.conf") $harvest
+$trDir = New-Item -ItemType Directory -Force (Join-Path $harvest "translations")
+$qtTr = Join-Path $CraftRoot "translations"
+$kcTr = Join-Path $archive "share\qt6keychain\translations"
+$langs = Get-ChildItem (Join-Path $harvest "i18n") -Filter "client_*.qm" | ForEach-Object { $_.BaseName.Substring(7) }
+$codes = @($langs; $langs | ForEach-Object { ($_ -split "_")[0] }) | Sort-Object -Unique
+foreach ($c in $codes) {
+    # qt_<l>.qm is a meta catalog that needs qtbase_<l> and qtmultimedia_<l> (QM dependency section)
+    foreach ($p in "qt_", "qtbase_", "qtmultimedia_") { $s = Join-Path $qtTr "$p$c.qm"; if (Test-Path $s) { Copy-Item $s $trDir } }
+    $s = Join-Path $kcTr "qtkeychain_$c.qm"; if (Test-Path $s) { Copy-Item $s $trDir }
+}
+Write-Host (">> Qt translations: {0} files for {1} languages" -f @(Get-ChildItem $trDir).Count, @(Get-ChildItem $trDir -Filter "qt_*.qm").Count) -ForegroundColor Cyan
+
+# --- no debug symbols in the MSI ------------------------------------------------------------------
+$pdbs = @(Get-ChildItem $harvest -Recurse -Filter *.pdb)
+if ($pdbs.Count) { throw "PDB files in harvest dir: $($pdbs.Name -join ", ")" }
+
+# --- dependency gate: every EXE/DLL must find its imports in its folder, the app folder or Windows --------
+$dumpbin = (Get-Command dumpbin.exe -ErrorAction SilentlyContinue).Source
+if (-not $dumpbin) { throw "dumpbin.exe not found (MSVC environment)" }
+$appDlls = @{}; Get-ChildItem $harvest -File -Filter *.dll | ForEach-Object { $appDlls[$_.Name.ToLower()] = 1 }
+$missing = @()
+foreach ($pe in Get-ChildItem $harvest -Recurse -File -Include *.exe, *.dll) {
+    $deps = & $dumpbin /dependents $pe.FullName 2>$null | Where-Object { $_ -match "^\s{4}(\S+\.dll)\s*$" } | ForEach-Object { $Matches[1] }
+    foreach ($d in $deps) {
+        $l = $d.ToLower()
+        if ($appDlls.ContainsKey($l) -or (Test-Path (Join-Path $pe.DirectoryName $d)) -or (Test-Path (Join-Path "$env:SystemRoot\System32" $d)) -or $l -match "^(api|ext)-ms-") { continue }
+        $missing += "$($pe.FullName.Substring($harvest.Length + 1)) -> $d"
+    }
+}
+if ($missing) { throw "Missing DLL imports after filtering:`n  " + ($missing -join "`n  ") }
+Write-Host ">> Dependency gate passed (all imports resolved)" -ForegroundColor Cyan
+
+# --- THIRD-PARTY-NOTICES.txt ---------------------------------------------------------------------
+Invoke-Step "THIRD-PARTY-NOTICES.txt" { powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $src "scripts\third-party\make-notices.ps1") -Harvest $harvest -AppVersion $appVersion -Tag $releaseTag -Commit $commit }
 
 # --- optional signing of our binaries -----------------------------------------------------------
 $signtool = $null
@@ -113,6 +173,13 @@ if ($CertThumbprint) {
 }
 
 # --- MSI -----------------------------------------------------------------------------------------
+# installer UI languages (make-msi.bat builds en-US only unless both Windows SDK scripts are set)
+$sdkScripts = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\wisubstg.vbs" -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
+if ($sdkScripts) {
+    $env:WISUBSTG = $sdkScripts.FullName
+    $env:WILANGID = Join-Path $sdkScripts.DirectoryName "wilangid.vbs"
+    Write-Host ">> Installer languages: en-US + de/fr/it/es ($($sdkScripts.DirectoryName))" -ForegroundColor Cyan
+} else { Write-Warning "WiSubStg.vbs/WiLangId.vbs not found (Windows SDK) - English-only installer" }
 robocopy (Join-Path $archive "msi") $work /E /NFL /NDL /NJH /NJS /NP | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "robocopy msi failed ($LASTEXITCODE)" }
 $global:LASTEXITCODE = 0
@@ -131,6 +198,14 @@ if ($CertThumbprint) {
     Invoke-Step "Signing MSI" { & $signtool sign /sha1 $CertThumbprint /fd sha256 /tr $TimestampUrl /td sha256 /d $appName $msiPath }
 }
 
+# --- debug symbols, per release, outside the MSI ---------------------------------------------------
+$symbols = Join-Path $out "symbols-$appVersion"
+if (Test-Path $symbols) { Remove-Item $symbols -Recurse -Force }
+robocopy (Join-Path $craftBuild "archive-dbg") $symbols /E /NFL /NDL /NJH /NJS /NP | Out-Null
+if ($LASTEXITCODE -ge 8) { throw "robocopy symbols failed ($LASTEXITCODE)" }
+$global:LASTEXITCODE = 0
+"$appVersion  commit $commit  built $(Get-Date -Format s)" | Set-Content (Join-Path $symbols "BUILD-INFO.txt")
+
 # --- report --------------------------------------------------------------------------------------
 $installer = New-Object -ComObject WindowsInstaller.Installer
 $db = $installer.GetType().InvokeMember("OpenDatabase", "InvokeMethod", $null, $installer, @([string]$msiPath, [int]0))
@@ -148,3 +223,9 @@ Write-Host ">> Done: $msiPath" -ForegroundColor Green
 "{0,-16} {1}" -f "ProductCode", (Get-MsiProperty "ProductCode")
 "{0,-16} {1} MB" -f "Size", [math]::Round((Get-Item $msiPath).Length / 1MB, 1)
 "{0,-16} {1}" -f "Signature", (Get-AuthenticodeSignature $msiPath).Status
+"{0,-16} {1}" -f "Template", ($db.GetType().InvokeMember("SummaryInformation", "GetProperty", $null, $db, @([int]0)) | ForEach-Object { $_.GetType().InvokeMember("Property", "GetProperty", $null, $_, @([int]7)) })
+"{0,-16} {1}" -f "Description", ($db.GetType().InvokeMember("SummaryInformation", "GetProperty", $null, $db, @([int]0)) | ForEach-Object { $_.GetType().InvokeMember("Property", "GetProperty", $null, $_, @([int]3)) })
+"{0,-16} {1} files, {2:N1} MB" -f "Installed size", @(Get-ChildItem $harvest -Recurse -File).Count, ((Get-ChildItem $harvest -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)
+"{0,-16} qt.conf={1}  translations={2} files  notices={3}  pdb={4}" -f "Contents", (Test-Path (Join-Path $harvest "qt.conf")), @(Get-ChildItem (Join-Path $harvest "translations")).Count, (Test-Path (Join-Path $harvest "THIRD-PARTY-NOTICES.txt")), @(Get-ChildItem $harvest -Recurse -Filter *.pdb).Count
+"{0,-16} {1}" -f "Commit", $commit
+"{0,-16} {1}  ({2} files)" -f "Symbols", $symbols, @(Get-ChildItem $symbols -Recurse -File).Count
