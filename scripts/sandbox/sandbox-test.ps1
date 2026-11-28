@@ -6,9 +6,40 @@
 #       2. side by side with the official Nextcloud client (latest x64 MSI from GitHub, needs internet)
 #       3. upgrade from HeyValueCloud 3.4.2 (/qn) with its autostart entry, HeyCloud via "msiexec /passive"
 #          like the 3.4.2 updater: legacy removed, autostart moved, HeyCloud started
+#       (1. also: packaging contents, every DLL/plugin loads from the install folder, TLS to cloud.heyvalue.com,
+#        Qt translations load with language=de - catches files removed by package-exclude.txt by mistake)
 #   -Phase legacy-manual   installs HeyValueCloud 3.4.2 only; then log in + sync by hand and run
 #   -Phase legacy-upgrade  installs HeyCloud over it (/passive) and reports; check account + folder by hand.
-param([ValidateSet("auto", "legacy-manual", "legacy-upgrade")] [string]$Phase = "auto")
+#   -Phase manual-checks   installs HeyCloud with the UI forced to German and writes a checklist for a person:
+#                          Qt dialogs translated, file picker, TLS login, sync, tray, settings, Explorer integration.
+param([ValidateSet("auto", "legacy-manual", "legacy-upgrade", "manual-checks")] [string]$Phase = "auto",
+      # internal: only run the DLL load test on this folder and print failures (used in a child process)
+      [string]$LoadTestOnly = "")
+
+# Load every DLL of the install folder (plugins included) against the install folder only: a DLL whose
+# dependencies were removed by package-exclude.txt fails here even if the client never touched it so far.
+function Test-LoadAllDlls([string]$dir) {
+    $code = @"
+using System; using System.Runtime.InteropServices;
+public static class Ldr {
+  [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)] public static extern IntPtr AddDllDirectory(string d);
+  [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)] public static extern IntPtr LoadLibraryExW(string f, IntPtr h, uint flags);
+  [DllImport("kernel32.dll")] public static extern bool FreeLibrary(IntPtr h);
+}
+"@
+    Add-Type $code
+    [void][Ldr]::AddDllDirectory($dir)
+    $bad = @()
+    foreach ($d in Get-ChildItem $dir -Recurse -File -Filter *.dll) {
+        # LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_USER_DIRS | LOAD_LIBRARY_SEARCH_SYSTEM32
+        $h = [Ldr]::LoadLibraryExW($d.FullName, [IntPtr]::Zero, 0x100 -bor 0x400 -bor 0x800)
+        if ($h -eq [IntPtr]::Zero) { $bad += "$($d.FullName.Substring($dir.Length + 1)) (error $([Runtime.InteropServices.Marshal]::GetLastWin32Error()))" } else { [void][Ldr]::FreeLibrary($h) }
+    }
+    return $bad
+}
+
+if ($LoadTestOnly) { Test-LoadAllDlls $LoadTestOnly; exit 0 }
+
 
 $pkg = "C:\pkg"; $legacyDir = "C:\legacy"; $res = "C:\results"
 New-Item -ItemType Directory -Force $res | Out-Null
@@ -34,10 +65,49 @@ $hcDir = "C:\Program Files\HeyCloud"; $hcExe = Join-Path $hcDir "heycloud.exe"
 $run = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
 Note "HeyCloud MSI: $($msi.FullName)"
 
+function Test-PackagingAndRuntime {
+    Note "      --- packaging contents"
+    Check "qt.conf present" (Test-Path (Join-Path $hcDir "qt.conf"))
+    Check "Qt translations present (qt_de, qtbase_de)" ((Test-Path (Join-Path $hcDir "translations\qt_de.qm")) -and (Test-Path (Join-Path $hcDir "translations\qtbase_de.qm")))
+    Check "THIRD-PARTY-NOTICES.txt present" (Test-Path (Join-Path $hcDir "THIRD-PARTY-NOTICES.txt"))
+    Check "no .pdb installed" (@(Get-ChildItem $hcDir -Recurse -Filter *.pdb).Count -eq 0)
+    Note ("      installed: {0} files, {1:N1} MB" -f @(Get-ChildItem $hcDir -Recurse -File).Count, ((Get-ChildItem $hcDir -Recurse -File | Measure-Object Length -Sum).Sum / 1MB))
+    # separate process: loaded DLLs stay loaded
+    $bad = powershell -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath -LoadTestOnly $hcDir 2>$null
+    $bad = @($bad | Where-Object { $_ -match '\(error' })
+    Check "every DLL/plugin loads from the install folder" ($bad.Count -eq 0) ("{0} failed: {1}" -f $bad.Count, (($bad | Select-Object -First 5) -join '; '))
+    Note "      --- TLS: heycloudcmd against https://cloud.heyvalue.com with dummy credentials (expect an auth error, not a TLS error)"
+    $tmp = New-Item -ItemType Directory -Force (Join-Path $env:TEMP "hc-tls")
+    $outTxt = & (Join-Path $hcDir "heycloudcmd.exe") --non-interactive -u "sandbox-test" -p "wrong" $tmp.FullName "https://cloud.heyvalue.com" 2>&1 | Out-String
+    $tlsBad = $outTxt -match '(?i)ssl|tls|handshake|certificate|No functional TLS backend'
+    $authOk = $outTxt -match '(?i)401|auth|credential|password|denied|unauthori'
+    Check "TLS connection works (auth error, no TLS error)" ($authOk -and -not $tlsBad) ($outTxt.Trim() -replace '\s+', ' ').Substring(0, [Math]::Min(200, ($outTxt.Trim() -replace '\s+', ' ').Length))
+    Note "      --- Qt translations at runtime: language=de, start, read the client log"
+    $cfgDir = Join-Path $env:APPDATA "HeyCloud"; New-Item -ItemType Directory -Force $cfgDir | Out-Null
+    $cfg = Join-Path $cfgDir "heycloud.cfg"
+    if (Test-Path $cfg) { $c = Get-Content $cfg -Raw } else { $c = "[General]`r`n" }
+    if ($c -notmatch '(?m)^language=') { $c = $c -replace '\[General\]', "[General]`r`nlanguage=de" }
+    Set-Content $cfg $c -Encoding ASCII
+    Get-Process heycloud -ErrorAction SilentlyContinue | Stop-Process -Force
+    $p = Start-Process $hcExe -ArgumentList "--logdebug" -PassThru; Start-Sleep 20
+    $logs = Get-ChildItem $cfgDir, (Join-Path $cfgDir "logs"), $env:TEMP -Recurse -File -Include *heycloud*.log*, *.log -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 5
+    $logText = ($logs | ForEach-Object { Get-Content $_.FullName -Raw -ErrorAction SilentlyContinue }) -join "`n"
+    Check "client selected German (log)" ($logText -match 'selected application language:\s*"?de') "logs: $(($logs | ForEach-Object Name) -join ', ')"
+    Check "Qt translation catalog loaded (no 'impossible to load Qt translation catalog')" ($logText -and $logText -notmatch 'impossible to load Qt translation catalog')
+    Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; Start-Sleep 2
+    (Get-Content $cfg) | Where-Object { $_ -notmatch '^language=' } | Set-Content $cfg -Encoding ASCII
+    Note "      --- Explorer integration (registration)"
+    foreach ($clsid in "{A05BC674-4E70-4347-B819-E2CA21F22AD1}", "{D36CB9EC-8E8E-47BE-AAE8-A80347DBC69C}", "{D99541A8-3415-48D8-8CD6-C9518954D468}") {
+        Check "shell extension $clsid registered" (Test-Path "Registry::HKEY_CLASSES_ROOT\CLSID\$clsid\InprocServer32")
+    }
+    Check "overlay identifiers 'HeyCloud*' present" (@(Get-ChildItem "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\ShellIconOverlayIdentifiers" | Where-Object { $_.PSChildName -match 'HeyCloud' }).Count -eq 5)
+}
+
 function Test-FreshInstall {
     Note "`n=== 1. Fresh install / run / uninstall"
     $rc = Invoke-Msi @("/i", "`"$($msi.FullName)`"", "/qn") "1-install.log"
     Check "install exit code 0" ($rc -eq 0) "rc=$rc"
+    Test-PackagingAndRuntime
     Check "heycloud.exe installed" (Test-Path $hcExe)
     Check "sync-exclude.lst next to exe" (Test-Path (Join-Path $hcDir "sync-exclude.lst"))
     $arp = Get-Arp "HeyCloud"
@@ -120,6 +190,29 @@ switch ($Phase) {
         Install-Legacy $false
         Note "NOW: start HeyValueCloud, log in to cloud.heyvalue.com, choose a sync folder, wait for the sync."
         Note "THEN run: powershell -ExecutionPolicy Bypass -File C:\tests\sandbox-test.ps1 -Phase legacy-upgrade"
+    }
+    "manual-checks" {
+        Note "`n=== Manual checks (German UI forced via language=de)"
+        if (-not (Test-Path $hcExe)) { $rc = Invoke-Msi @("/i", "`"$($msi.FullName)`"", "/qn") "4-install.log"; Check "install exit code 0" ($rc -eq 0) "rc=$rc" }
+        $cfgDir = Join-Path $env:APPDATA "HeyCloud"; New-Item -ItemType Directory -Force $cfgDir | Out-Null
+        $cfg = Join-Path $cfgDir "heycloud.cfg"
+        if (-not (Test-Path $cfg)) { "[General]`r`nlanguage=de" | Set-Content $cfg -Encoding ASCII }
+        elseif ((Get-Content $cfg -Raw) -notmatch '(?m)^language=') { ((Get-Content $cfg -Raw) -replace '\[General\]', "[General]`r`nlanguage=de") | Set-Content $cfg -Encoding ASCII }
+        Start-Process $hcExe | Out-Null
+        $list = @(
+            "[ ] 1. Wizard and settings are in German; Qt-provided texts too (e.g. standard buttons 'Abbrechen', 'Schließen')."
+            "[ ] 2. File picker: in the wizard or Settings > Add folder, 'Choose folder' opens the Windows folder dialog; its buttons are German."
+            "[ ] 3. TLS login: log in to https://cloud.heyvalue.com in the browser; the account appears in HeyCloud (no certificate/TLS error)."
+            "[ ] 4. Sync: a folder syncs both ways (create a file locally and in the web UI)."
+            "[ ] 5. Tray: HeyCloud logo with check badge when idle, sync icon while syncing; tray menu opens and works."
+            "[ ] 6. Settings: all tabs open (General, Network, Account); About shows 'HeyCloud' and HeyValue, no git revision line."
+            "[ ] 7. Explorer: 'HeyCloud' entry in the navigation pane; status icons (overlays or cloud/check states) on synced files;"
+            "       right-click context menu shows the HeyCloud entries (share, copy link ...)."
+            "[ ] 8. Help > Legal notice / installation folder: THIRD-PARTY-NOTICES.txt opens and lists the components."
+        )
+        $list | ForEach-Object { Note $_ }
+        $list | Set-Content (Join-Path $res "manual-checklist.txt") -Encoding UTF8
+        Note "Tick the boxes in C:\results\manual-checklist.txt (= sandbox-results on the host) and send it back."
     }
     "legacy-upgrade" {
         Note "`n=== Legacy, manual: upgrade to HeyCloud"
