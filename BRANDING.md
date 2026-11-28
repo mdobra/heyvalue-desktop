@@ -17,6 +17,7 @@ Contents
 10. TODO / open items
 11. Stage C status (35.0)
 12. Stage D — installer (35.0)
+13. Release candidate 35.0.3.1
 
 ---
 
@@ -495,6 +496,7 @@ shell-extension DLL version resources (§2.2, `.rc` files in shell_integration/ 
 
 ## 11. Stage C status (35.0)
 12. Stage D — installer (35.0)
+13. Release candidate 35.0.3.1
 
 ### Applied (old → new)
 
@@ -540,6 +542,7 @@ shell-extension DLL version resources (§2.2, `.rc` files in shell_integration/ 
 - Shell-extension DLL version resources: **done** (Mircea, 2026-11-26). CfApiShellExtensions.dll, NCContextMenu.dll, NCOverlays.dll (+ NCUtil) → Company "HeyValue", Copyright "HeyCloud © HeyValue. Based on Nextcloud, GPL-2.0-or-later", Product "HeyCloud shell extension". CfApiShellIntegration.rc got `#pragma code_page(65001)` (UTF-8 source); the three shell_integration .rc files stay UTF-16. heycloud.exe already shows Company "HeyValue" (APPLICATION_VENDOR), copyright "(c) 2026" from upstream version.rc.in.
 - `.clang-format` needs clang-format ≥ 21 (`EnumTrailingComma`); the pre-commit hook installed by CMake fails with 20.1.7. The 4 Stage C C++ commits were made with `--no-verify` (approved by Mircea once; lines checked with clang-format 20). Future C++ commits: ask again, or install clang-format ≥ 21.
 ## 12. Stage D — installer (35.0)
+13. Release candidate 35.0.3.1
 
 ### How it is built (`scripts/package.ps1`)
 
@@ -625,3 +628,19 @@ and qt.conf, no third-party notices; official installer UI also in de/fr/it/es).
     Not yet tested with a real token/cloud signer.
 - Wordmark installer images.
 - Size / packaging decisions 1-6 (Mircea, 2026-11-28): Qt translations + qt.conf, exclude list (scripts/package-exclude.txt) with a dependency gate, release link flags (scripts/release-flags.cmake) + per-release symbols, installer languages de/fr/it/es (no ro-RO for now), THIRD-PARTY-NOTICES.txt (scripts/third-party/). Details and implementation: docs/size-comparison-35.0.3.md.
+## 13. Release candidate 35.0.3.1 (2026-11-28)
+
+| Item | Value |
+|---|---|
+| Source commit | `969e7337c36a940770c8450957d6809a2d3a3502` (clean tree), local tag `heycloud-35.0.3.1` (not pushed) |
+| Command | `powershell -File scripts\package.ps1 -Version 35.0 -VersionBuild 1` → exit 0 |
+| MSI | `C:\heyvalue\build\35.0-package\HeyCloud-35.0.3.1-x64.msi`, 63.2 MB, NotSigned |
+| Identity | HeyCloud / HeyValue, ProductVersion 35.0.3.1, UpgradeCode {428A71CC-B73A-49B6-AA18-4CE3B296E0EE}, description "HeyCloud 35.0.3 (Git revision 969e733)" |
+| Installer languages | x64;1033,1031,1036,1040,3082 (en-US + de/fr/it/es transforms) |
+| Installed | 1938 files, 168.1 MB (was 247.7 MB; official Nextcloud 156.9 MB); no .pdb; qt.conf; 91 Qt/QtKeychain translation files; THIRD-PARTY-NOTICES.txt (21 components, source line with tag + commit) |
+| Our binaries | /OPT:REF /OPT:ICF, no incremental linking: heycloud.exe 12.4 → 6.6 MB, heycloudcmd 7.8 → 3.5, heycloudsync 5.7 → 2.6, CfApiShellExtensions 1.7 → 0.4 MB |
+| Update URL | https://updates.heyvaluex.com/ (no updates.nextcloud.org) |
+| Symbols | `C:\heyvalue\build\35.0-package\symbols-35.0.3.1\` (10 PDBs + BUILD-INFO.txt) |
+| Checks on the dev PC | dependency gate passed; all 170 DLLs load from the payload; `msiexec /a` extract started with PATH = System32 only and language=de: German wizard, locked to cloud.heyvalue.com, Qt catalog loaded |
+| Sign kit | `C:\heyvalue\build\35.0-package\sign-kit\HeyCloud-35.0.3.1-x64-sign-kit.zip`, 62.6 MB, SHA-256 `c0e88b48e52bc6c87834ada624a90e54f558718d869ef2e042b20e01a39fd3db` (kit tooling from commit 2d7123daaf; kit dry run reproduces the same MSI incl. languages) |
+| Still to do | Sandbox run (`heycloud-test.wsb`, phases auto + manual-checks), real signing via the kit, feed switch checklist |
