@@ -584,7 +584,22 @@ Blueprint fixes needed (craft-blueprints-nextcloud master, local commits b543b92
 | Launch condition semantics (Installer.OpenPackage + AppSearch + EvaluateCondition, no install) | WINDOWSBUILD=26200 → allowed; condition with 99999 → refused; WINDOWSBUILD=9600 → refused (integer comparison, not string) |
 | `msiexec /a` (admin extract to scratch, nothing registered) + start `heycloud.exe` with PATH = System32 only, no Qt/Craft variables, scratch `--confdir` | client runs, 81 modules loaded from the app dir, none from C:\CraftRoot; QML wizard renders. `heycloudcmd --version` → "HeyCloud version 35.0.3". Note: with the empty scratch config the wizard went straight to "Switch to your browser" (login flow started) — check in the Sandbox run. |
 
-### Still to test (needs Windows Sandbox — not enabled on the dev PC)
+### Sandbox test results (Mircea, reported 2026-11-28) — HeyCloud 35.0.3.0 MSI
+
+| Test | Result |
+|---|---|
+| Upgrade HeyValueCloud 3.4.2 → HeyCloud 35.0.3 | **PASS** — HeyValueCloud removed; the existing profile (account) was imported into HeyCloud |
+| HeyCloud next to the official Nextcloud 35.0.3 client | **PASS** — both installed and running side by side |
+
+Source: Mircea's report; the result files were not copied to `C:\heyvalue\build\35.0-package\sandbox-results`
+on the dev PC. Not covered by this report: the actual refusal on an unsupported Windows build (launch-condition
+semantics verified, see above).
+
+Size: HeyCloud installs 247.7 MB vs 156.9 MB for the official 35.0.3 MSI — analysis and recommendations in
+docs/size-comparison-35.0.3.md (≈70 MB unused files from the Craft collection, linker flags, missing Qt translations
+and qt.conf, no third-party notices; official installer UI also in de/fr/it/es).
+
+### Sandbox test kit (for re-runs)
 
 `scripts/sandbox/heycloud-test.wsb` + `scripts/sandbox/sandbox-test.ps1` (syntax-checked, **not yet run**):
 - phase `auto`: fresh install/run/uninstall; side by side with the latest official Nextcloud MSI (downloaded in the
@@ -609,3 +624,4 @@ Blueprint fixes needed (craft-blueprints-nextcloud master, local commits b543b92
     lists the files to sign and asks for `YES`. README covers SafeNet "Enable single logon" (PIN once).
     Not yet tested with a real token/cloud signer.
 - Wordmark installer images.
+- Size / packaging cleanup, Qt translations + qt.conf, THIRD-PARTY-NOTICES, installer UI languages: see docs/size-comparison-35.0.3.md (not started).
