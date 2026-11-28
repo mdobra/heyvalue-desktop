@@ -5,6 +5,16 @@ Analysis only (2026-11-28); nothing changed in the build yet. Inputs (read-only,
 Both zips were unpacked into a scratch folder; the official MSI was only read through the Windows Installer
 database API (nothing installed or extracted from it).
 
+## Decisions (Mircea, 2026-11-28) and implementation
+
+| # | Decision | Implemented in |
+|---|---|---|
+| 1 | Ship Qt translations + `qt.conf` | `package.ps1`: `qt.conf` (from `admin/win/nsi/qt.conf`) and `translations\` with `qt_<l>.qm` + its dependencies `qtbase_<l>.qm`, `qtmultimedia_<l>.qm` (QM dependency section of `qt_<l>.qm`) and `qtkeychain_<l>.qm`, for every client language and its base language (Qt covers 42 of the 64 client languages; not e.g. ro, el, et, id, th). The client only loads `qt_` and `qtkeychain_` catalogs (application.cpp:1316-1331), so Qt QML module strings (`qtdeclarative_*`) stay untranslated — would need a client change. |
+| 2 | Remove duplicate ICU, unused libraries and other unused files via the packaging exclude list; conservative with Qt plugins | `scripts/package-exclude.txt` (applied by `package.ps1`); Qt plugin folders and QML module plugins are never listed. Safety gate in `package.ps1`: after filtering, every EXE/DLL must find all its imports in the app folder or Windows, else the build fails. |
+| 3 | Release link flags `/OPT:REF /OPT:ICF`, no `/INCREMENTAL`; PDBs out of the MSI, archived per release | `scripts/release-flags.cmake` (`cmake -C`, keeps `/debug`); `package.ps1` copies Craft's `archive-dbg` to `C:\heyvalue\build\35.0-package\symbols-<version>\` (+ BUILD-INFO.txt) and fails if a `.pdb` is in the harvest dir. |
+| 4 | Installer languages de/fr/it/es; **no ro-RO for now** (Mircea) | `package.ps1` sets `WISUBSTG`/`WILANGID` to the Windows SDK scripts (`Windows Kits\10\bin\<ver>\x64\`); our own installer texts (Windows-version message, progress texts) stay English. |
+| 5 | `THIRD-PARTY-NOTICES.txt` with all shipped components and a GPL "Source code" line | `scripts/third-party/` (components.json, license texts fetched from each project's tag, make-notices.ps1, README.md); generated into the app folder by `package.ps1` with repo URL, release tag `heycloud-<version>` and commit. Fails if a shipped EXE/DLL is not covered or a version differs from Craft's install.db. |
+| 6 | Push to heyvalue/35.0 after asking; blueprint fork changes pushed too | — (no blueprint changes were needed: the exclude list lives in this repo) |
 ## Headline
 
 | | HeyCloud 35.0.3.0 | Nextcloud 35.0.3 (official) |

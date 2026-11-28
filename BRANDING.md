@@ -624,4 +624,4 @@ and qt.conf, no third-party notices; official installer UI also in de/fr/it/es).
     lists the files to sign and asks for `YES`. README covers SafeNet "Enable single logon" (PIN once).
     Not yet tested with a real token/cloud signer.
 - Wordmark installer images.
-- Size / packaging cleanup, Qt translations + qt.conf, THIRD-PARTY-NOTICES, installer UI languages: see docs/size-comparison-35.0.3.md (not started).
+- Size / packaging decisions 1-6 (Mircea, 2026-11-28): Qt translations + qt.conf, exclude list (scripts/package-exclude.txt) with a dependency gate, release link flags (scripts/release-flags.cmake) + per-release symbols, installer languages de/fr/it/es (no ro-RO for now), THIRD-PARTY-NOTICES.txt (scripts/third-party/). Details and implementation: docs/size-comparison-35.0.3.md.
