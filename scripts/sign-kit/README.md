@@ -11,7 +11,7 @@ HeyValue sends you the SHA-256 of the zip **separately** (phone or Signal), neve
 In PowerShell, in the folder with the zip:
 
 ```powershell
-(Get-FileHash .\HeyCloud-35.0.3.0-x64-sign-kit.zip -Algorithm SHA256).Hash.ToLower()
+(Get-FileHash .\HeyCloud-35.0.3.2-x64-sign-kit.zip -Algorithm SHA256).Hash.ToLower()   # use your zip's name
 ```
 
 Compare it character by character with the value you received. **If it differs, stop**: do not unzip, do not run
@@ -49,7 +49,10 @@ powershell -ExecutionPolicy Bypass -File .\sign-and-build.ps1 -CertThumbprint 01
 powershell -ExecutionPolicy Bypass -File .\sign-and-build.ps1 -SignCommand 'signtool sign /fd sha256 /tr {timestamp} /td sha256 /dlib C:\path\Azure.CodeSigning.Dlib.dll /dmdf C:\path\metadata.json {file}'
 ```
 
-The script first **lists the files it will sign** (name, size, date) and the signing command, and asks you to type
+The first line says whether this is a **TEST** kit (a rehearsal: the signed MSI is checked by HeyValue but never
+handed out; the zip name contains `-TEST`) or a **RELEASE** kit. Both are signed the same way.
+
+The script then **lists the files it will sign** (name, size, date) and the signing command, and asks you to type
 `YES`. It should list about 10 HeyCloud files (`heycloud*.exe`, `heycloud*.dll`, `CfApiShellExtensions.dll`,
 `NCContextMenu.dll`, `NCOverlays.dll`, `NCMsiHelper64.dll`) plus the MSI. If the list looks wrong, type anything
 else to cancel.

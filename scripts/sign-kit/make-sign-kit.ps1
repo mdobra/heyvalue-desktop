@@ -1,6 +1,11 @@
 # HeyCloud - build the sign kit for a remote signer (run on the BUILD PC after scripts\package.ps1).
 #
-#   powershell -File scripts\sign-kit\make-sign-kit.ps1 -Version 35.0
+#   powershell -File scripts\sign-kit\make-sign-kit.ps1 -Version 35.0            # TEST kit (signing rehearsal)
+#   powershell -File scripts\sign-kit\make-sign-kit.ps1 -Version 35.0 -Release   # release kit
+#
+# Always prints the update URL compiled into the packaged binaries. -Release refuses unless the last
+# package.ps1 run was a -Release build (build-info.json) AND the binaries contain only the production URL
+# https://updates.heyvalue.com/cloud/ (scripts\update-url.ps1). Test kits are named "...-TEST-sign-kit.zip".
 #
 # Output: C:\heyvalue\build\<version>-package\sign-kit\HeyCloud-<ver>-sign-kit.zip containing
 #   harvest\           the application files exactly as packaged (input for WiX)
@@ -10,9 +15,11 @@
 #   kit-info.json      version, git revision, MSI name, which binaries are ours
 param(
     [ValidateSet("35.0", "4.0", "3.17")]
-    [string]$Version = "35.0"
+    [string]$Version = "35.0",
+    [switch]$Release
 )
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "..\update-url.ps1")
 $pkg = "C:\heyvalue\build\$Version-package"
 $harvest = Join-Path $pkg "harvest"; $work = Join-Path $pkg "msi-work"
 foreach ($p in $harvest, (Join-Path $work "collect.wxs")) { if (-not (Test-Path $p)) { throw "$p missing - run scripts\package.ps1 -Version $Version first" } }
@@ -24,7 +31,23 @@ $appName = [regex]::Match($oem, 'define AppName = "([^"]*)"').Groups[1].Value
 $exeBase = [regex]::Match($oem, 'define AppShortName = "([^"]*)"').Groups[1].Value
 $gitRev = [regex]::Match($oem, 'Git revision ([0-9a-f]+)').Groups[1].Value
 
-$kitName = [IO.Path]::GetFileNameWithoutExtension($msiBuilt.Name) + "-sign-kit"
+
+# --- which update server is compiled in? (read from the binaries, not trusted from build-info) ----------------
+$bakedUrl = Get-HeyCloudBakedUpdateUrl $harvest $exeBase
+$infoFile = Join-Path $pkg "build-info.json"
+$buildInfo = if (Test-Path $infoFile) { Get-Content $infoFile -Raw | ConvertFrom-Json } else { $null }
+$isStaging = $bakedUrl -match "heyvaluex"
+Write-Host ">> Update URL compiled into the binaries: $bakedUrl $(if ($isStaging) { '(STAGING)' })" -ForegroundColor $(if ($isStaging) { "Yellow" } else { "Cyan" })
+if ($Release) {
+    if ($isStaging -or $bakedUrl -cne $HeyCloudProductionUpdateUrl) { throw "Refusing a RELEASE kit: the build has update URL '$bakedUrl' (release needs $HeyCloudProductionUpdateUrl). Rebuild with package.ps1 -Release." }
+    if (-not $buildInfo -or -not $buildInfo.release -or $buildInfo.msiName -ne $msiBuilt.Name) { throw "Refusing a RELEASE kit: the last package.ps1 run for $($msiBuilt.Name) was not a -Release build ($infoFile)." }
+    if ($buildInfo.updateUrl -cne $bakedUrl) { throw "build-info.json says '$($buildInfo.updateUrl)', binaries contain '$bakedUrl'" }
+} else {
+    Write-Host ">> TEST kit (signing rehearsal) - the signed MSI must not be distributed" -ForegroundColor Yellow
+}
+$kind = if ($Release) { "release" } else { "test" }
+
+$kitName = [IO.Path]::GetFileNameWithoutExtension($msiBuilt.Name) + $(if ($Release) { "" } else { "-TEST" }) + "-sign-kit"
 $stage = Join-Path $pkg "sign-kit\$kitName"
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Force (Join-Path $stage "wix") | Out-Null
@@ -43,6 +66,8 @@ $ownRegex = "^(" + [regex]::Escape($exeBase) + ".*\.(exe|dll)|NCContextMenu\.dll
     productName      = $appName
     msiName          = $msiBuilt.Name
     gitRevision      = $gitRev
+    kind             = $kind
+    updateUrl        = $bakedUrl
     created          = (Get-Date -Format s)
     ownBinariesRegex = $ownRegex
     ownBinaries      = @(Get-ChildItem $harvest -File | Where-Object { $_.Name -match $ownRegex } | ForEach-Object Name) + "wix\NCMsiHelper64.dll"
@@ -54,7 +79,7 @@ Write-Host ">> Zipping $zip" -ForegroundColor Cyan
 Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zip -CompressionLevel Optimal
 $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
 "$hash  $(Split-Path $zip -Leaf)" | Set-Content "$zip.sha256" -Encoding ASCII   # kept OUTSIDE the zip on purpose
-Write-Host ">> Done: $zip ($([math]::Round((Get-Item $zip).Length / 1MB, 1)) MB), git $gitRev" -ForegroundColor Green
+Write-Host ">> Done: $zip ($([math]::Round((Get-Item $zip).Length / 1MB, 1)) MB), git $gitRev, $($kind.ToUpper()) kit, update URL $bakedUrl" -ForegroundColor Green
 Write-Host ""
 Write-Host "   SHA-256 of the kit zip (send it to the signer SEPARATELY - phone/Signal, not with the zip):" -ForegroundColor Yellow
 Write-Host "   $hash" -ForegroundColor Yellow

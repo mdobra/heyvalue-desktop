@@ -19,7 +19,7 @@ endif()
 set( APPLICATION_CONFIG_NAME "${APPLICATION_EXECUTABLE}" )
 set( APPLICATION_DOMAIN     "heyvalue.com" )
 set( APPLICATION_VENDOR     "HeyValue" )
-set( APPLICATION_UPDATE_URL "https://updates.heyvaluex.com/" CACHE STRING "URL for updater" )
+set( APPLICATION_UPDATE_URL "https://updates.heyvaluex.com/cloud/" CACHE STRING "URL for updater (staging; releases: package.ps1 -Release -UpdateUrl https://updates.heyvalue.com/cloud/)" )
 set( APPLICATION_HELP_URL   "https://help.heyvalue.com/cloud/" CACHE STRING "URL for the help menu" )
 
 # Legacy product that HeyCloud replaces (decision D1): the upstream "unbranded -> branded" account migration

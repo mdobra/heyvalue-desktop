@@ -32,6 +32,9 @@ $logFile = Join-Path $out "sign-log.txt"
 "HeyCloud sign kit $($info.msiName)  built from git $($info.gitRevision) on $($info.created)" | Set-Content $logFile -Encoding UTF8
 # UTF-8 log (Tee-Object -Append would write UTF-16 into the file in Windows PowerShell)
 function Log([string]$m) { Add-Content -Path $logFile -Value $m -Encoding UTF8; Write-Host $m }
+# kits made before 2026-11-29 have no kind/updateUrl -> test kits
+$kitKind = if ($info.kind) { $info.kind } else { "test" }
+Log ">> Kit type: $($kitKind.ToUpper())$(if ($info.updateUrl) { ", update URL $($info.updateUrl)" })$(if ($kitKind -ne 'release') { ' - signing rehearsal, the MSI is not for distribution' })"
 
 if (-not $DryRun -and -not $CertThumbprint -and -not $SignCommand) { throw "Give -CertThumbprint or -SignCommand (or -DryRun to only test the build)." }
 if (-not $env:WIX -or -not (Test-Path (Join-Path $env:WIX "bin\light.exe"))) { throw "WiX Toolset v3 not found. Install: winget install --id WiXToolset.WiXToolset -e --version 3.14.1.8722 (then open a new PowerShell)" }

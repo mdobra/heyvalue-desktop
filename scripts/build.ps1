@@ -1,6 +1,10 @@
 # HeyCloud desktop - dev build script
 # Usage (from repo root):
-#   powershell -File scripts\build.ps1 -Version 35.0 [-Clean] [-Run] [-NoDev] [-BuildType RelWithDebInfo] [-UpdateUrl https://updates.heyvalue.com/]
+#   powershell -File scripts\build.ps1 -Version 35.0 [-Clean] [-Run] [-NoDev] [-BuildType RelWithDebInfo] [-UpdateUrl <url>]
+#   powershell -File scripts\build.ps1 -Version 35.0 -Release -UpdateUrl https://updates.heyvalue.com/cloud/
+#
+# Update URL (scripts\update-url.ps1): default = STAGING https://updates.heyvaluex.com/cloud/. -Release implies -NoDev,
+# requires -UpdateUrl and fails unless it is exactly the production URL https://updates.heyvalue.com/cloud/.
 #
 # Default is a dev build (NEXTCLOUD_DEV=ON: "heyclouddev" executable, separate config dir).
 # -NoDev builds the real product (NEXTCLOUD_DEV=OFF, heycloud.exe, config %APPDATA%\HeyCloud — shared with an
@@ -17,10 +21,19 @@ param(
     [ValidateSet("Debug", "RelWithDebInfo", "Release")]
     [string]$BuildType = "RelWithDebInfo",
     [string]$CraftRoot = "C:\CraftRoot",
-    # Update server baked into the client. Switch later to https://updates.heyvalue.com/
-    [string]$UpdateUrl = "https://updates.heyvaluex.com/"
+    # Update server baked into the client (default: staging). Production only together with -Release.
+    [string]$UpdateUrl = "https://updates.heyvaluex.com/cloud/",
+    [switch]$Release
 )
 $ErrorActionPreference = "Stop"
+
+. (Join-Path $PSScriptRoot "update-url.ps1")
+if ($Release) {
+    if (-not $PSBoundParameters.ContainsKey("UpdateUrl")) { throw "-Release requires -UpdateUrl $HeyCloudProductionUpdateUrl" }
+    $NoDev = [switch]$true   # release builds never use NEXTCLOUD_DEV
+}
+Assert-HeyCloudUpdateUrl $UpdateUrl $Release.IsPresent
+Write-Host ">> Update URL: $UpdateUrl $(if ($Release) { '(RELEASE)' } elseif ($UpdateUrl -match 'heyvaluex') { '(staging)' } else { '(custom, test only)' })" -ForegroundColor Cyan
 
 $sources = @{
     "35.0" = "C:\heyvalue\heyvalue-desktop"

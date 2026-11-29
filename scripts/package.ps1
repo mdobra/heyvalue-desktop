@@ -2,7 +2,8 @@
 #
 # Usage (from repo root, Craft environment is loaded automatically):
 #   powershell -File scripts\package.ps1 -Version 35.0
-#   powershell -File scripts\package.ps1 -Version 35.0 -VersionBuild 1 -UpdateUrl https://updates.heyvalue.com/
+#   powershell -File scripts\package.ps1 -Version 35.0 -VersionBuild 1                # TEST build, staging update URL
+#   powershell -File scripts\package.ps1 -Version 35.0 -VersionBuild 2 -Release -UpdateUrl https://updates.heyvalue.com/cloud/
 #   powershell -File scripts\package.ps1 -Version 35.0 -SkipBuild                 # re-package the last Craft build
 #   powershell -File scripts\package.ps1 -Version 35.0 -CertThumbprint <sha1>     # also Authenticode-sign
 #
@@ -18,6 +19,11 @@
 #   5. debug symbols (archive-dbg) -> <out>\symbols-<ver>\   (never in the MSI)
 # Release link flags come from scripts\release-flags.cmake (/OPT:REF /OPT:ICF, no /INCREMENTAL).
 #
+# Update URL (scripts\update-url.ps1): default = STAGING https://updates.heyvaluex.com/cloud/ -> a TEST build, never
+# distributed. -Release requires -UpdateUrl = exactly https://updates.heyvalue.com/cloud/ (fails on "heyvaluex"),
+# a clean committed tree, -VersionBuild > 0 and a full build (no -SkipBuild). After harvesting, the URL actually
+# compiled into heycloud*.exe/dll is read back and must equal -UpdateUrl; <out>\build-info.json records it.
+#
 # Requirements: Craft (C:\CraftRoot), WiX Toolset v3.14 (%WIX%), Inkscape on PATH (icons),
 # blueprints master with the HeyCloud fixes (blacklist keeps heycloud*.exe, 'import os').
 # The Craft blueprint has one build dir (C:\CraftRoot\build\nextcloud-client): package one version at a time.
@@ -26,8 +32,9 @@ param(
     [string]$Version = "35.0",
     # 4th part of the MSI ProductVersion / MIRALL_VERSION_BUILD (35.0.3.<n>). Raise it for every released build.
     [int]$VersionBuild = 0,
-    # Update server baked into the client. Switch later to https://updates.heyvalue.com/
-    [string]$UpdateUrl = "https://updates.heyvaluex.com/",
+    # Update server baked into the client (default: staging). Production only together with -Release.
+    [string]$UpdateUrl = "https://updates.heyvaluex.com/cloud/",
+    [switch]$Release,
     [switch]$SkipBuild,
     # Optional Authenticode signing (cert in the user/machine store), e.g. the EV code-signing certificate.
     [string]$CertThumbprint = "",
@@ -35,6 +42,16 @@ param(
     [string]$CraftRoot = "C:\CraftRoot"
 )
 $ErrorActionPreference = "Stop"
+
+. (Join-Path $PSScriptRoot "update-url.ps1")
+if ($Release) {
+    if (-not $PSBoundParameters.ContainsKey("UpdateUrl")) { throw "-Release requires -UpdateUrl $HeyCloudProductionUpdateUrl" }
+    if ($SkipBuild) { throw "-Release requires a full build (no -SkipBuild): the last Craft build may have another update URL or commit" }
+    if ($VersionBuild -le 0) { throw "-Release requires -VersionBuild > 0" }
+}
+Assert-HeyCloudUpdateUrl $UpdateUrl $Release.IsPresent
+$buildKind = if ($Release) { "RELEASE" } else { "TEST" }
+Write-Host ">> $buildKind build, update URL $UpdateUrl" -ForegroundColor $(if ($Release) { "Green" } else { "Yellow" })
 
 $sources = @{
     "35.0" = "C:\heyvalue\heyvalue-desktop"
@@ -77,7 +94,10 @@ $cmakeArgs = "-C $releaseFlags -DBUILD_WIN_MSI=ON -DBUILD_TESTING=OFF -DAPPLICAT
 # source state recorded in THIRD-PARTY-NOTICES.txt (release builds must come from a clean, committed tree)
 $commit = (git -C $src rev-parse HEAD).Trim()
 $dirty = @(git -C $src status --porcelain)
-if ($dirty.Count) { Write-Warning "Working tree of $src is not clean ($($dirty.Count) changes) - do not release this build"; $commit += "-dirty" }
+if ($dirty.Count) {
+    if ($Release) { throw "-Release: working tree of $src is not clean ($($dirty.Count) changes)" }
+    Write-Warning "Working tree of $src is not clean ($($dirty.Count) changes) - do not release this build"; $commit += "-dirty"
+}
 $craftOpts = @(
     "--options", "nextcloud-client.srcDir=$src",
     "--options", "nextcloud-client.devMode=False",
@@ -101,6 +121,7 @@ $appName = Get-OemValue "AppName"; $appExe = Get-OemValue "AppExe"; $appIcon = G
 $harvest = Join-Path $out "harvest"
 $work = Join-Path $out "msi-work"
 foreach ($d in $harvest, $work) { if (Test-Path $d) { Remove-Item $d -Recurse -Force }; New-Item -ItemType Directory $d | Out-Null }
+Remove-Item (Join-Path $out "build-info.json") -ErrorAction SilentlyContinue   # rewritten only when this run succeeds
 
 Write-Host ">> Assembling harvest dir $harvest" -ForegroundColor Cyan
 robocopy (Join-Path $archive "bin") $harvest /E /NFL /NDL /NJH /NJS /NP | Out-Null
@@ -117,7 +138,18 @@ Copy-Item $ico.FullName $harvest
 if (-not (Test-Path (Join-Path $harvest $appExe))) { throw "$appExe missing in harvest dir" }
 $verFull = Get-OemValue "VerFull"; $verMajor = Get-OemValue "VerMajor"; $verMinor = Get-OemValue "VerMinor"; $verRev = Get-OemValue "VerRevision"; $verBuild = Get-OemValue "VerBuild"
 $appVersion = "$verMajor.$verMinor.$verRev.$verBuild"
-$releaseTag = "heycloud-$appVersion"
+$releaseTag = if ($Release) { "heycloud-$appVersion" } else { "heycloud-$appVersion-test" }
+
+# --- update URL actually compiled into our binaries (catches -SkipBuild over a build with another URL) -----------
+$exeBase = $appExe -replace '\.exe$', ''
+$baked = @(Get-HeyCloudBakedUpdateUrls $harvest $exeBase)
+$bakedAll = @($baked | ForEach-Object { $_.Urls } | Sort-Object -Unique)
+$latin1 = [Text.Encoding]::GetEncoding(28591)
+$withUrl = @($baked | Where-Object { $latin1.GetString([IO.File]::ReadAllBytes((Join-Path $harvest $_.File))).Contains($UpdateUrl) })
+if (-not $withUrl.Count) { throw "Update URL '$UpdateUrl' is not compiled into $exeBase*.exe/dll (found: $($bakedAll -join ', '))" }
+$other = @($bakedAll | Where-Object { $_ -cne $UpdateUrl })
+if ($other) { throw "Other update URLs compiled in: $($other -join ', ') (expected only $UpdateUrl)" }
+Write-Host ">> Baked update URL: $UpdateUrl (in $(@($withUrl.File) -join ', '))" -ForegroundColor Cyan
 
 # --- remove unused files (scripts\package-exclude.txt) ---------------------------------------------
 $excludeRx = Get-Content (Join-Path $src "scripts\package-exclude.txt") | ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith("#") }
@@ -204,7 +236,18 @@ if (Test-Path $symbols) { Remove-Item $symbols -Recurse -Force }
 robocopy (Join-Path $craftBuild "archive-dbg") $symbols /E /NFL /NDL /NJH /NJS /NP | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "robocopy symbols failed ($LASTEXITCODE)" }
 $global:LASTEXITCODE = 0
-"$appVersion  commit $commit  built $(Get-Date -Format s)" | Set-Content (Join-Path $symbols "BUILD-INFO.txt")
+"$appVersion  commit $commit  built $(Get-Date -Format s)  $buildKind  update URL $UpdateUrl" | Set-Content (Join-Path $symbols "BUILD-INFO.txt")
+
+# --- build record read by sign-kit\make-sign-kit.ps1 ------------------------------------------------
+[ordered]@{
+    version   = $appVersion
+    msiName   = $msi.Name
+    commit    = $commit
+    tag       = $releaseTag
+    release   = $Release.IsPresent
+    updateUrl = $UpdateUrl
+    created   = (Get-Date -Format s)
+} | ConvertTo-Json | Set-Content (Join-Path $out "build-info.json") -Encoding UTF8
 
 # --- report --------------------------------------------------------------------------------------
 $installer = New-Object -ComObject WindowsInstaller.Installer
@@ -228,4 +271,5 @@ Write-Host ">> Done: $msiPath" -ForegroundColor Green
 "{0,-16} {1} files, {2:N1} MB" -f "Installed size", @(Get-ChildItem $harvest -Recurse -File).Count, ((Get-ChildItem $harvest -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)
 "{0,-16} qt.conf={1}  translations={2} files  notices={3}  pdb={4}" -f "Contents", (Test-Path (Join-Path $harvest "qt.conf")), @(Get-ChildItem (Join-Path $harvest "translations")).Count, (Test-Path (Join-Path $harvest "THIRD-PARTY-NOTICES.txt")), @(Get-ChildItem $harvest -Recurse -Filter *.pdb).Count
 "{0,-16} {1}" -f "Commit", $commit
+"{0,-16} {1}  update URL {2}  (tag {3})" -f "Build kind", $buildKind, $UpdateUrl, $releaseTag
 "{0,-16} {1}  ({2} files)" -f "Symbols", $symbols, @(Get-ChildItem $symbols -Recurse -File).Count
