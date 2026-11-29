@@ -200,7 +200,7 @@ Full details and server-side contract: **docs/update-server.md**. Summary:
 - Static files ignore the query string: Nginx must answer `GET /cloud/?version=…` with **200 + XML** directly (no
   redirect: the check does not follow redirects). The trailing slash in the compiled URL is required for that.
 - Guards (scripts/update-url.ps1): `-Release` needs `-UpdateUrl` = exactly `https://updates.heyvalue.com/cloud/`
-  and fails on any URL containing `heyvaluex`; it also needs a clean tree, `-VersionBuild > 0` and no `-SkipBuild`.
+  and fails on any URL containing `heyvaluex`; it also needs a clean tree, `-VersionBuild` 1-89 and no `-SkipBuild`.
   package.ps1 reads the URL back from `heycloud*.exe/dll` after harvesting and fails if it differs from `-UpdateUrl`,
   then writes `build-info.json` (version, commit, tag, release, updateUrl). make-sign-kit.ps1 prints the baked URL;
   with `-Release` it refuses a build whose binaries or build-info are not production/release. Test kits are named
@@ -214,7 +214,15 @@ Full details and server-side contract: **docs/update-server.md**. Summary:
   (`--release`, same URL and naming rules) wraps upstream admin/linux/build-appimage.sh, which got one hook line
   (`${EXTRA_CMAKE_ARGS}`, empty by default = upstream behaviour). The AppImage build itself has **not been run**
   (needs the upstream Linux container); only its guards were tested with `--dry-run`.
-- Test builds use the tag `heycloud-<ver>-test` (local only, never pushed) — also written into their
+- **Build numbers (Mircea, 2026-11-29):** `-VersionBuild` / `--version-build` is mandatory; TEST builds 90+
+  (35.0.3.90, .91, …), RELEASE builds 1-89 (.2, .3, …). `Assert-HeyCloudVersionBuild` / `Assert-HeyCloudVersionUnused`
+  (scripts/update-url.ps1) also refuse a version that already has a `heycloud-<ver>` / `heycloud-<ver>-test` tag
+  (so 35.0.3.1 can't be reused). No overwrite: package.ps1 stops before building if an MSI or symbols folder of that
+  version exists (a WiX run always gets a new ProductCode, so it can't be identical) and `Assert-HeyCloudNoOverwrite`
+  refuses to replace an MSI with a different SHA-256; make-sign-kit.ps1 builds the kit aside and keeps the existing
+  zip unless the SHA-256 is identical; scripts/build-appimage.sh does the same for the AppImage. make-sign-kit.ps1
+  requires a TEST build number for test kits, so the 35.0.3.1 build can't get another kit — its existing kit
+  (`HeyCloud-35.0.3.1-x64-TEST-sign-kit.zip`, SHA-256 1d54f8b0…) stays valid for the signing rehearsal. — also written into their
   THIRD-PARTY-NOTICES.txt source line.
 
 ### 4.2 Runtime override of the update URL: none in release builds
@@ -590,7 +598,7 @@ shell-extension DLL version resources (§2.2, `.rc` files in shell_integration/ 
 
 ```powershell
 powershell -File scripts\package.ps1 -Version 35.0                          # build + collect + MSI
-powershell -File scripts\package.ps1 -Version 35.0 -VersionBuild 1          # 35.0.3.1 (raise per release)
+powershell -File scripts\package.ps1 -Version 35.0 -VersionBuild 90         # TEST 35.0.3.90 (TEST 90+, next .91, ...)
 powershell -File scripts\package.ps1 -Version 35.0 -VersionBuild 2 -Release -UpdateUrl https://updates.heyvalue.com/cloud/   # release (§4.1)
 powershell -File scripts\package.ps1 -Version 35.0 -SkipBuild               # re-package last Craft build
 powershell -File scripts\package.ps1 -Version 35.0 -CertThumbprint <sha1>   # + Authenticode signing

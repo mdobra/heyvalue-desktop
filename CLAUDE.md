@@ -189,11 +189,20 @@ runs the client from `<build dir>\bin`.
 Installer (Stage D, see BRANDING.md §12):
 
 ```powershell
-powershell -File scripts\package.ps1 -Version 35.0                    # TEST build (staging URL): Craft build + collect + WiX MSI
-powershell -File scripts\package.ps1 -Version 35.0 -SkipBuild         # re-package the last Craft build (TEST only)
-powershell -File scripts\package.ps1 -Version 35.0 -VersionBuild 1 -CertThumbprint <sha1>   # token on this PC
+powershell -File scripts\package.ps1 -Version 35.0 -VersionBuild 90              # TEST build 35.0.3.90 (staging URL)
+powershell -File scripts\package.ps1 -Version 35.0 -VersionBuild 91 -SkipBuild   # re-package the last Craft build (TEST only;
+                                                                                 # fails unless that build was compiled as .91)
+powershell -File scripts\package.ps1 -Version 35.0 -VersionBuild 92 -CertThumbprint <sha1>   # token on this PC
 powershell -File scripts\sign-kit\make-sign-kit.ps1 -Version 35.0   # TEST kit for the remote signer (token abroad)
 ```
+
+**Build numbers (enforced, Mircea 2026-11-29):** `-VersionBuild` / `--version-build` is mandatory. TEST builds use
+**90 and up** (35.0.3.90, .91, …), RELEASE builds **1–89** (.2, .3, …; .1 is taken by the early test build, tag
+`heycloud-35.0.3.1-test`). A version that already has a `heycloud-<ver>` or `heycloud-<ver>-test` tag is refused.
+package.ps1 refuses a version whose MSI or symbols folder already exists in `<version>-package` (each WiX run
+creates a new ProductCode, so a rebuild is never byte-identical), and never replaces an MSI with a different SHA-256.
+make-sign-kit.ps1 and scripts/build-appimage.sh never replace an existing kit zip / AppImage with a different SHA-256.
+So every rebuild gets the next number.
 
 ### Release checklist (first release: 35.0.3.2 — not built yet)
 
