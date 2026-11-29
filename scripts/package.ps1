@@ -16,7 +16,8 @@
 #      then every EXE/DLL must find all its imports in the app folder or in Windows (else the build fails)
 #   4. make-msi.bat (WiX v3, %WIX%) from the installed msi\ folder -> <out>\<APPLICATION_SHORTNAME>-<ver>-x64.msi
 #      (en-US + de/fr/it/es transforms when the Windows SDK scripts WiSubStg.vbs / WiLangId.vbs are found)
-#   5. debug symbols (archive-dbg) -> <out>\symbols-<ver>\   (never in the MSI)
+#   5. debug symbols (archive-dbg) -> <out>\symbols-<ver>[-TEST]\   (never in the MSI)
+# Naming: TEST builds -> HeyCloud-<ver>-TEST-x64.msi, -Release builds -> HeyCloud-<ver>-x64.msi (never "-TEST").
 # Release link flags come from scripts\release-flags.cmake (/OPT:REF /OPT:ICF, no /INCREMENTAL).
 #
 # Update URL (scripts\update-url.ps1): default = STAGING https://updates.heyvaluex.com/cloud/ -> a TEST build, never
@@ -223,6 +224,10 @@ $p = Start-Process -FilePath "cmd.exe" -ArgumentList "/c", "`"`"$work\make-msi.b
 if ($p.ExitCode -ne 0) { throw "WiX: make-msi.bat failed ($($p.ExitCode))" }
 $msi = Get-ChildItem $work -Filter "*.msi" | Select-Object -First 1
 if (-not $msi) { throw "No MSI produced in $work" }
+# naming rule (update-url.ps1): TEST builds HeyCloud-<ver>-TEST-x64.msi, RELEASE builds never contain -TEST.
+# Renamed in msi-work too, so make-sign-kit.ps1 and the kit use the same name.
+$msiName = Get-HeyCloudArtifactName $msi.Name $Release.IsPresent
+if ($msiName -ne $msi.Name) { $msi = Rename-Item $msi.FullName $msiName -PassThru }
 Copy-Item $msi.FullName $out -Force
 $msiPath = Join-Path $out $msi.Name
 
@@ -231,7 +236,7 @@ if ($CertThumbprint) {
 }
 
 # --- debug symbols, per release, outside the MSI ---------------------------------------------------
-$symbols = Join-Path $out "symbols-$appVersion"
+$symbols = Join-Path $out ("symbols-$appVersion" + $(if ($Release) { "" } else { "-TEST" }))
 if (Test-Path $symbols) { Remove-Item $symbols -Recurse -Force }
 robocopy (Join-Path $craftBuild "archive-dbg") $symbols /E /NFL /NDL /NJH /NJS /NP | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "robocopy symbols failed ($LASTEXITCODE)" }

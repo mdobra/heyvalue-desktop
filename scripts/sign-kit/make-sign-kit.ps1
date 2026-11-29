@@ -5,9 +5,11 @@
 #
 # Always prints the update URL compiled into the packaged binaries. -Release refuses unless the last
 # package.ps1 run was a -Release build (build-info.json) AND the binaries contain only the production URL
-# https://updates.heyvalue.com/cloud/ (scripts\update-url.ps1). Test kits are named "...-TEST-sign-kit.zip".
+# https://updates.heyvalue.com/cloud/ (scripts\update-url.ps1).
+# Naming: test kit HeyCloud-<ver>-TEST-x64-sign-kit.zip -> signed HeyCloud-<ver>-TEST-x64.msi;
+#         release kit HeyCloud-<ver>-x64-sign-kit.zip -> HeyCloud-<ver>-x64.msi (never "-TEST").
 #
-# Output: C:\heyvalue\build\<version>-package\sign-kit\HeyCloud-<ver>-sign-kit.zip containing
+# Output: C:\heyvalue\build\<version>-package\sign-kit\HeyCloud-<ver>[-TEST]-x64-sign-kit.zip containing
 #   harvest\           the application files exactly as packaged (input for WiX)
 #   wix\               WiX sources from the last package.ps1 run (collect.wxs references files via HarvestAppDir)
 #   sign-and-build.ps1 run by the signer: sign binaries -> link MSI -> sign MSI -> verify -> out\
@@ -47,7 +49,14 @@ if ($Release) {
 }
 $kind = if ($Release) { "release" } else { "test" }
 
-$kitName = [IO.Path]::GetFileNameWithoutExtension($msiBuilt.Name) + $(if ($Release) { "" } else { "-TEST" }) + "-sign-kit"
+# naming rule (update-url.ps1): the MSI the signer produces and the kit are named HeyCloud-<ver>-TEST-x64... for test
+# kits and never contain -TEST for release kits. A release build's MSI must already be named correctly by
+# package.ps1 -Release; a test kit from an older build without -TEST in the MSI name gets the -TEST name here.
+if ($Release) { Assert-HeyCloudArtifactName $msiBuilt.Name $true; $msiName = $msiBuilt.Name }
+else { $msiName = Get-HeyCloudArtifactName $msiBuilt.Name $false }
+$kitName = [IO.Path]::GetFileNameWithoutExtension($msiName) + "-sign-kit"
+Assert-HeyCloudArtifactName "$kitName.zip" $Release.IsPresent
+Write-Host ">> Signed MSI will be named $msiName" -ForegroundColor Cyan
 $stage = Join-Path $pkg "sign-kit\$kitName"
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Force (Join-Path $stage "wix") | Out-Null
@@ -64,7 +73,7 @@ Copy-Item (Join-Path $PSScriptRoot "sign-and-build.ps1"), (Join-Path $PSScriptRo
 $ownRegex = "^(" + [regex]::Escape($exeBase) + ".*\.(exe|dll)|NCContextMenu\.dll|NCOverlays\.dll|CfApiShellExtensions\.dll)$"
 [ordered]@{
     productName      = $appName
-    msiName          = $msiBuilt.Name
+    msiName          = $msiName
     gitRevision      = $gitRev
     kind             = $kind
     updateUrl        = $bakedUrl

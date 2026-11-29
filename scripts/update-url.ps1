@@ -15,6 +15,22 @@ function Assert-HeyCloudUpdateUrl([string]$Url, [bool]$Release) {
     if ($Url -cne $HeyCloudProductionUpdateUrl) { throw "-Release: update URL must be exactly '$HeyCloudProductionUpdateUrl' (got '$Url')" }
 }
 
+# Artifact naming rule (Mircea, 2026-11-29): TEST artifacts carry "-TEST" right before the architecture,
+# RELEASE artifacts never contain "-TEST":  HeyCloud-35.0.3.1-TEST-x64.msi  /  HeyCloud-35.0.3.2-x64.msi
+# (Linux: scripts/build-appimage.sh, HeyCloud-35.0.3.0-TEST-x86_64.AppImage). Accepts a name with or without -TEST.
+function Get-HeyCloudArtifactName([string]$Name, [bool]$Release) {
+    $m = [regex]::Match($Name, '^(?<base>.+?)(?<test>-TEST)?(?<tail>-(x64|x86|arm64|x86_64|aarch64)(-sign-kit)?\.[A-Za-z0-9]+)$')
+    if (-not $m.Success) { throw "Artifact name '$Name' does not match <name>-<version>[-TEST]-<arch>.<ext>" }
+    $n = $m.Groups["base"].Value + $(if ($Release) { "" } else { "-TEST" }) + $m.Groups["tail"].Value
+    Assert-HeyCloudArtifactName $n $Release
+    $n
+}
+function Assert-HeyCloudArtifactName([string]$Name, [bool]$Release) {
+    $hasTest = $Name -cmatch '-TEST'
+    if ($Release -and $hasTest) { throw "RELEASE artifact must not contain '-TEST': $Name" }
+    if (-not $Release -and -not $hasTest) { throw "TEST artifact must contain '-TEST': $Name" }
+}
+
 # Update URLs compiled into our binaries (<exeBase>*.exe/dll), read from the files themselves.
 # Returns objects { File, Urls[] }. Matches any https?://updates.<host>/... string (also updates.nextcloud.org).
 function Get-HeyCloudBakedUpdateUrls([string]$Dir, [string]$ExeBase) {
