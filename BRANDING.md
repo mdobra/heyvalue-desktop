@@ -18,6 +18,7 @@ Contents
 11. Stage C status (35.0)
 12. Stage D — installer (35.0)
 13. Release candidate 35.0.3.1
+14. Linux AppImage (branch heyvalue/35.0-linux, Stage L)
 
 ---
 
@@ -644,3 +645,144 @@ and qt.conf, no third-party notices; official installer UI also in de/fr/it/es).
 | Checks on the dev PC | dependency gate passed; all 170 DLLs load from the payload; `msiexec /a` extract started with PATH = System32 only and language=de: German wizard, locked to cloud.heyvalue.com, Qt catalog loaded |
 | Sign kit | `C:\heyvalue\build\35.0-package\sign-kit\HeyCloud-35.0.3.1-x64-sign-kit.zip`, 62.6 MB, SHA-256 `c0e88b48e52bc6c87834ada624a90e54f558718d869ef2e042b20e01a39fd3db` (kit tooling from commit 2d7123daaf; kit dry run reproduces the same MSI incl. languages) |
 | Still to do | Sandbox run (`heycloud-test.wsb`, phases auto + manual-checks), real signing via the kit, feed switch checklist |
+## 14. Linux AppImage (branch heyvalue/35.0-linux, Stage L)
+
+Branch `heyvalue/35.0-linux` = heyvalue/35.0 + `linux:` commits. Windows-only files are untouched. Shared files
+(NEXTCLOUD.cmake, mirall.desktop.in, theme/) change only inside `if(LINUX)` or in ways that don't affect Windows.
+Output: AppImage only (Flatpak / .deb later).
+
+### 14.1 How it is built
+
+```bash
+scripts/linux/build-appimage.sh                 # committed HEAD -> ~/heyvalue/build/35.0-linux/out
+scripts/linux/build-appimage.sh --clean         # wipe the build dir first (tool cache ~/heyvalue/build/linux-tools kept)
+scripts/linux/build-appimage.sh --worktree      # include uncommitted changes (dev only, revision marked -dirty)
+scripts/linux/build-appimage.sh --update-url https://updates.heyvalue.com/ --build-number 1
+```
+
+- Upstream's own pipeline: the container and `admin/linux/build-appimage.sh` from `.github/workflows/linux-appimage.yml`.
+  The wrapper copies the source (git archive of HEAD; `.tag` = commit) into `<build dir>/src`, touching only changed
+  files so a kept build dir builds incrementally, then runs the upstream script in the container with
+  `APPNAME=HeyCloud EXECUTABLE_NAME=heycloud BUILD_UPDATER=ON VERSION_SUFFIX= BUILDNR=<n>` and
+  `-DAPPLICATION_UPDATE_URL=<url> -DNEXTCLOUD_DEV=OFF`.
+- Output in `<build dir>/out`: `HeyCloud-35.0.3.<n>-x86_64.AppImage`, `SHA256SUMS`, `BUILD-INFO.txt` (commit, image
+  digest, tool URLs + hashes, update URL), `THIRD-PARTY-NOTICES.txt`, `appdir-files.txt` (AppDir inventory);
+  build log in `<build dir>/logs/`.
+- **Pinned inputs** (in `scripts/linux/build-appimage.sh`; update together):
+
+| Input | Pin |
+|---|---|
+| Build image | `ghcr.io/nextcloud/continuous-integration-client-appimage-qt6@sha256:24966737e70a4d815aac38e8964e034aa3e3bc39a1cfaa60894c09629fcc151f` (= tag `client-appimage-el9-6.11.2-5`, the tag v35.0.3's workflow uses) |
+| linuxdeploy | release `1-alpha-20251107-1`, SHA-256 `c20cd71e3a4e3b80c3483cef793cda3f4e990aca14014d23c544ca3ce1270b4d` |
+| linuxdeploy-plugin-qt | release `1-alpha-20250213-1` (newest tag; deploys Qt 6.11.2 fine), SHA-256 `15106be885c1c48a021198e7e1e9a48ce9d02a86dd0a1848f00bdbf3c1c92724` |
+| appimagetool | release `1.9.1`, SHA-256 `ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0` |
+
+  Tools are verified on the host and again inside the container. Upstream downloads all three from "continuous"
+  without checks.
+- **Upstream script patch** (commit `linux: build-appimage.sh - …`, opt-in, unchanged behaviour without the env vars):
+  `fetch_tool` with `*_URL` / `*_SHA256` / `TOOLS_DIR`, `CMAKE_EXTRA_ARGS`, `APPDIR_HOOK` (runs on the extracted
+  AppDir before the final repack), `mkdir -p build-client`.
+- `scripts/linux/build-appimage.sh` is matched by upstream's `.gitignore` pattern `build*` (like scripts/build.ps1);
+  it was added with `git add -f` — changes to it are tracked normally.
+- Build environment differs from Windows: **Qt 6.11.2** (from the upstream image) vs Qt 6.12 on Windows; KF6 6.29,
+  QtKeychain 0.16.0, ICU 78.1, OpenSSL 3.6.5. Base = AlmaLinux 9 → **minimum glibc 2.34** → Ubuntu 22.04+,
+  Debian 12+, Fedora 35+, RHEL/Alma/Rocky 9+. Needs FUSE (fusermount/fusermount3) or `--appimage-extract-and-run`.
+- Bundled: the client, Qt + QML, KF6Archive/DBusAddons, QtKeychain + libsecret, OpenSSL, OpenVFS (`openvfs` FUSE
+  driver + plugin) and the xcb/GL libraries upstream bundles. **No Wayland platform plugin** (same as upstream) → runs
+  via XWayland on Wayland desktops. The Nautilus/Nemo/Caja extensions and Dolphin plugins are removed by upstream's
+  script (an AppImage can't install them).
+
+### 14.2 Third-party notices
+
+`scripts/linux/appdir-hook.sh` → `scripts/linux/make-notices.py` (inside the build image) writes
+`usr/share/doc/heycloud/THIRD-PARTY-NOTICES.txt` (+ a copy at the AppDir root and in `out/`). The build fails if any
+ELF file in the AppDir is not covered:
+- Craft libraries (`/root/linux-gcc-x86_64`) → `scripts/linux/components.json`; versions checked against the image's
+  Craft `install.db`. Texts: `scripts/linux/licenses/` (fetched 2026-11-29 from each project's tag of the shipped
+  version), else reused from `scripts/third-party/licenses/` when byte-identical to the Windows copy (Qt, KArchive,
+  QtKeychain, Brotli, OpenSSL, bzip2, libb2, PCRE2, libpng, FreeType, HarfBuzz, libp11, zstd, KDSingleApplication),
+  or the copy Craft installed with that version (ICU 78.1, xz 5.2.3, libjpeg-turbo 3.0.3).
+- AlmaLinux 9 system libraries (xcb-*, libglvnd, libdrm, mesa-libgbm, libxkbcommon, libXau/libXext, fuse3-libs,
+  libselinux, libgomp) → `rpm -qf`, grouped by source RPM, texts from installed `%license` files; for six RPMs that
+  carry no license file, `components.json` → `systemTexts` (`licenses/rpm/`, keyed by source RPM + version, so an
+  image update with other RPM versions fails until the texts are refreshed).
+- A library name that exists in the Craft root must be in components.json even if EL9 has an RPM of the same name
+  (linuxdeploy takes the Craft copy first).
+- Result for 35.0.3: 170 ELF files, 31 components + 16 EL9 source packages (47 entries).
+- **OpenVFS is GPL-3.0-only.** The client is GPL-2.0-or-later, so the AppImage as a whole is distributed under GPLv3
+  terms (noted in the notices). Upstream's Nextcloud AppImage ships the same.
+
+### 14.3 Linux identity (does not collide with the official Nextcloud client)
+
+| Item | Nextcloud | HeyCloud |
+|---|---|---|
+| Application ID / .desktop / hicolor icon | `com.nextcloud.desktopclient.nextcloud` | `com.heyvalue.cloud.desktopclient` (`LINUX_APPLICATION_ID` = rev domain, NEXTCLOUD.cmake) |
+| Icon source | `theme/colored/com.nextcloud.desktopclient.nextcloud-icon.svg` | `theme/colored/com.heyvalue.cloud.desktopclient-icon.svg` (= HeyCloud-icon.svg) |
+| Executable / data dir | `nextcloud`, `share/nextcloud` | `heycloud`, `share/heycloud` |
+| Config dir | `~/.config/Nextcloud/nextcloud.cfg` | `~/.config/HeyCloud/heycloud.cfg` |
+| Autostart | `~/.config/autostart/Nextcloud.desktop` | `~/.config/autostart/HeyCloud.desktop` (`Exec="<path of the AppImage>" --background`) |
+| systemd user unit (distro packages only) | `com.nextcloud.desktopclient.nextcloud.service` | `com.heyvalue.cloud.desktopclient.service` |
+| D-Bus org domain (single instance, KDBusService) | `desktopclient.nextcloud.com` | `desktopclient.cloud.heyvalue.com` |
+| Socket API | `$XDG_RUNTIME_DIR/Nextcloud/socket` | `$XDG_RUNTIME_DIR/HeyCloud/socket` |
+| Nautilus/Nemo/Caja extension | `syncstate-Nextcloud.py` | `syncstate-HeyCloud.py` (class names renamed by setappname.sh) |
+| Dolphin plugins | `nextclouddolphin*` | `heyclouddolphin*` |
+| Keychain service (libsecret) | `Nextcloud` | `HeyCloud` (`Theme::appName()`) |
+| Shell emblem icons | `Nextcloud_ok.png` … | `HeyCloud_ok.png` … |
+| URL scheme | `nc` | `nc` (decided, unchanged) |
+| Libraries / VFS plugins | `libnextcloudsync`, `nextcloudsync_vfs_*` | `libheycloudsync`, `heycloudsync_vfs_*` |
+
+Other changes:
+- `.desktop` "Quit" action now uses the application icon (upstream pointed at a non-existent `<executable>` icon).
+- **No account import on Linux**: `DISABLE_ACCOUNT_MIGRATION ON` inside `if(LINUX)` (NEXTCLOUD.cmake). Neither the
+  official Nextcloud client (`~/.config/Nextcloud`) nor ownCloud 2.x configs are read. Windows keeps D1.
+- Same as Windows: name/vendor/colours, enforced server URL + D3 lock patch, Sign up / Self-host hidden, help URL,
+  update URL, plain version 35.0.3, About without the git revision (D7).
+
+### 14.4 Updater on Linux (decided: keep upstream behaviour)
+
+`PassiveUpdateNotifier`: same request as Windows with `platform=linux` (no `msi`, plus `client=<base64 lsb_release>`
+when available), same XML; only `version`/`versionstring`/`web` are used. A newer version → one notification +
+a link in Settings → Info; nothing is downloaded or installed. Server contract and test procedure:
+docs/update-server.md §9. Observed request (WSL test):
+`https://updates.heyvaluex.com/?client=…&version=35.0.3.0&platform=linux&osRelease=ubuntu&osVersion=24.04&kernelVersion=6.18.58.1-microsoft-standard-WSL2&oem=HeyCloud&buildArch=x86_64&currentArch=x86_64&versionsuffix=&channel=stable`.
+
+### 14.5 Tests (WSL2 Ubuntu 24.04 + WSLg, 2026-11-29)
+
+AppImage run with throw-away `XDG_CONFIG_HOME`/`XDG_DATA_HOME`/`XDG_CACHE_HOME` (nothing written to the real home),
+`--logdebug --logfile`. Screenshots via PowerShell PrintWindow; clicks via xdotool in a throw-away container on the
+WSLg X socket. Without a tray (WSLg), starting the AppImage a second time opens Settings in the running instance.
+
+| Check | Result |
+|---|---|
+| AppImage starts (FUSE via fusermount3) | OK, X11/XWayland (no Wayland plugin, as upstream) |
+| Window title / wizard | "HeyCloud"; page "Log in to HeyCloud", server field pre-filled `https://cloud.heyvalue.com`, read-only; no Sign up / Self-host; no "Nextcloud" text |
+| Login | Login Flow v2 against cloud.heyvalue.com succeeded (app password for user `cloudadmin`); stopped at the sync-options page, no folder synced |
+| Hosts contacted (whole log) | only `cloud.heyvalue.com` and `updates.heyvaluex.com` |
+| `--overrideserverurl https://example.com` | refused: "--overrideserverurl cannot be used: this client only connects to https://cloud.heyvalue.com", exit |
+| Account import | "is migration disabled? 1", no import |
+| German UI (`LANG=de_DE.UTF-8`) | "Anmelden bei HeyCloud", "Serveradresse", "Proxy-Einstellungen" |
+| Settings → Info / Legal notice | "HeyCloud Desktop Client Version 35.0.3" (no git revision); legal notice keeps Nextcloud/ownCloud copyright + GPL, "supplied by HeyValue" |
+| Autostart | `HeyCloud.desktop`, Exec = AppImage path, Icon = application ID; rewritten after a version change (`applyMigrationDefaults`) |
+| Update check, newer version | test build (`--build-dir ~/heyvalue/build/35.0-linux-updtest --update-url http://127.0.0.1:8080/`), local server answering `<version>35.0.4.0</version>` + `<web>`: log "Client is on older version", Settings → Info "New HeyCloud 35.0.4 is available. Please open https://heyvalue.com/heycloud/download#linux to download the update." |
+| Update check, up to date | server answering `<owncloudclient/>`, "Check Now": log "Client is on latest version!", "No updates available. Your installation is the latest version." |
+| Release build | `scripts/linux/build-appimage.sh --clean` from commit 84f48b934f → exit 0 in 3 min 38 s; `HeyCloud-35.0.3.0-x86_64.AppImage` 63.1 MB, SHA-256 `1c03f18db02d88a4ec24ce983b71403d41c03222e5c5c60d7cb8af9f58db635f` (`sha256sum -c SHA256SUMS` OK); notices inside the AppImage |
+| AppImage contents | `com.heyvalue.cloud.desktopclient.desktop` + icon; no `nextcloud.com` / `updates.nextcloud.org` in heycloud / libheycloudsync; 64 client + 74 Qt translations |
+
+Harmless log line at every start: "Parsing array of server urls from APPLICATION_SERVER_URL failed" (upstream debug
+output: the URL is first tried as a JSON list).
+
+### 14.6 Open (Linux)
+
+- **Needs a real Linux desktop VM** (GNOME + KDE): tray icon, notifications, autostart at login, Nautilus/Dolphin/Caja/
+  Nemo integration (only with distro packages — the AppImage doesn't ship it), keychain (libsecret / KWallet),
+  side by side with the official Nextcloud AppImage (both running, separate config/socket/D-Bus).
+- **updates.heyvaluex.com answers with a 301 to itself** (Cloudflare redirect loop, seen 2026-11-29); the client
+  doesn't follow redirects for the check → "Could not check for updates" on all platforms until the server answers
+  200 + XML (docs/update-server.md).
+- Only the 512 px icon is inside the AppImage (upstream linuxdeploy behaviour).
+- AppImage not signed (no GPG signature / no zsync update info) — by decision.
+- Flatpak / .deb: later. Then fix upstream's `shell_integration/nautilus/setappname.sh`: it replaces every
+  "Nextcloud" in syncstate.py, including the SPDX copyright line ("Nextcloud GmbH" → "HeyCloud GmbH"). Not relevant
+  for the AppImage (extensions not shipped).
+- Revoke the test app password created during the WSL login test (cloud.heyvalue.com → Settings → Security →
+  Devices & sessions, entry for the HeyCloud WSL client).
