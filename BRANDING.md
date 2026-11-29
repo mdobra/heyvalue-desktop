@@ -48,7 +48,7 @@ Contents
 | APPLICATION_CONFIG_NAME | 19 | = EXECUTABLE | (unchanged: heycloud) | no |
 | APPLICATION_DOMAIN | 20 | nextcloud.com | **heyvalue.com** | no |
 | APPLICATION_VENDOR | 21 | Nextcloud GmbH | **HeyValue** | no |
-| APPLICATION_UPDATE_URL | 22 | https://updates.nextcloud.org/client/ | **https://updates.heyvaluex.com/** (cache; build.ps1 `-UpdateUrl`) | yes |
+| APPLICATION_UPDATE_URL | 22 | https://updates.nextcloud.org/client/ | **https://updates.heyvaluex.com/cloud/** = staging (cache; `-UpdateUrl`; releases `-Release -UpdateUrl https://updates.heyvalue.com/cloud/`, see §4) | yes |
 | APPLICATION_HELP_URL | 23 | "" → falls back to docs.nextcloud.com (`theme.cpp:493-500`) | **https://help.heyvalue.com/cloud/** | yes |
 | APPLICATION_SERVER_URL | 82 | "" | **https://cloud.heyvalue.com** | yes |
 | APPLICATION_SERVER_URL_ENFORCE | 83 | ON | ON (keep) | no |
@@ -168,7 +168,7 @@ Full details and server-side contract: **docs/update-server.md**. Summary:
 
 - **URL setting:** CMake cache `APPLICATION_UPDATE_URL` (`NEXTCLOUD.cmake:22`) → `config.h.in:21` →
   `Updater::updateUrl()` (`src/gui/updater/updater.cpp:47-77`). No other updater URL in C++.
-  scripts/build.ps1 already passes `-DAPPLICATION_UPDATE_URL=$UpdateUrl` (default https://updates.heyvaluex.com/).
+  scripts/build.ps1 / package.ps1 pass `-DAPPLICATION_UPDATE_URL=$UpdateUrl` (default = staging https://updates.heyvaluex.com/cloud/).
 - **Request:** `GET <APPLICATION_UPDATE_URL>?version=35.0.3.<build>&platform=win32&osRelease=…&osVersion=…&kernelVersion=…&oem=<APPLICATION_SHORTNAME>&buildArch=x86_64&currentArch=x86_64&versionsuffix=<suffix>&channel=<channel>&msi=true`
   (`updater.cpp:60-108`). Every 10 h (`updateCheckInterval`), first 3 s after start.
 - **Response:** XML `<owncloudclient><version/><versionstring/><web/><downloadurl/></owncloudclient>`
@@ -186,6 +186,39 @@ Full details and server-side contract: **docs/update-server.md**. Summary:
   config keys `skipUpdateCheck`, `autoUpdateCheck`, `updateCheckInterval`, `updateChannel`;
   policy `HKLM/HKCU\Software\Policies\<APPLICATION_VENDOR>\<APPLICATION_NAME>\skipUpdateCheck`;
   MSI property `SKIPAUTOUPDATE=1` (`admin/win/msi/Nextcloud.wxs:56,185-189`). No command-line override.
+
+### 4.1 Production and staging update servers (decided by Mircea, 2026-11-29)
+
+| | URL | Used by |
+|---|---|---|
+| **Production** | `https://updates.heyvalue.com/cloud/` | release builds only (`package.ps1 -Release -UpdateUrl https://updates.heyvalue.com/cloud/`) |
+| **Staging** | `https://updates.heyvaluex.com/cloud/` | every other build (default of build.ps1, package.ps1, NEXTCLOUD.cmake) = TEST builds |
+| Staging, root | `https://updates.heyvaluex.com/` | early test builds 35.0.3.0 and 35.0.3.1 only |
+
+- Both hosts: Cloudflare → plain Nginx serving static feed files (no Worker, no PHP). Feeds, Nginx config and
+  deploy docs: separate repo **heyvalue-update-server**. docs/update-server.md keeps the client side only.
+- Static files ignore the query string: Nginx must answer `GET /cloud/?version=…` with **200 + XML** directly (no
+  redirect: the check does not follow redirects). The trailing slash in the compiled URL is required for that.
+- Guards (scripts/update-url.ps1): `-Release` needs `-UpdateUrl` = exactly `https://updates.heyvalue.com/cloud/`
+  and fails on any URL containing `heyvaluex`; it also needs a clean tree, `-VersionBuild > 0` and no `-SkipBuild`.
+  package.ps1 reads the URL back from `heycloud*.exe/dll` after harvesting and fails if it differs from `-UpdateUrl`,
+  then writes `build-info.json` (version, commit, tag, release, updateUrl). make-sign-kit.ps1 prints the baked URL;
+  with `-Release` it refuses a build whose binaries or build-info are not production/release. Test kits are named
+  `…-TEST-sign-kit.zip` and sign-and-build.ps1 shows "TEST … not for distribution".
+- Test builds use the tag `heycloud-<ver>-test` (local only, never pushed) — also written into their
+  THIRD-PARTY-NOTICES.txt source line.
+
+### 4.2 Runtime override of the update URL: none in release builds
+
+Checked in v35.0.3: `Updater::updateUrl()` (`src/gui/updater/updater.cpp:47-55`) reads env `OCC_UPDATE_URL` **only
+inside `#if NEXTCLOUD_DEV`**; release builds always use the compiled `APPLICATION_UPDATE_URL`. There is no config
+key, registry policy or command-line option for the URL (`Theme::updateCheckUrl()`, `theme.cpp:608-611`, also
+returns the compiled value). The update channel can't be used to switch feeds either: branded builds always send
+`channel=stable` (`configfile.cpp:783-868`, `Theme::isBranded()`).
+So a **release build cannot be pointed at staging**. To test update flows on staging, use a TEST build (same source,
+built without `-Release`, i.e. staging URL) or a dev build with `$env:OCC_UPDATE_URL`. Hosts-file tricks don't work
+either: both names are behind Cloudflare, which routes by host name, and the TLS name must match. Release builds can
+only be tested against production — e.g. publish a test feed there only once the release is approved.
 
 ## 5. Windows identity (GUIDs, registry, side-by-side)
 
@@ -504,7 +537,7 @@ shell-extension DLL version resources (§2.2, `.rc` files in shell_integration/ 
 |---|---|---|
 | Names | NEXTCLOUD.cmake | Nextcloud/nextcloud → **HeyCloud/heycloud** (dev: HeyCloudDev/heyclouddev); vendor Nextcloud GmbH → **HeyValue**; domain nextcloud.com → **heyvalue.com**; rev domain → **com.heyvalue.cloud.desktopclient** (D-Bus desktopclient.cloud.heyvalue.com); VFS suffix → **heycloud**; Linux short name → heycloud; Apple team id cleared |
 | Version | NEXTCLOUD.cmake | `MIRALL_VERSION_SUFFIX ""` → "35.0.3" (was "35.0.3daily") |
-| URLs | NEXTCLOUD.cmake | update URL default → https://updates.heyvaluex.com/ (`-UpdateUrl`); help → https://help.heyvalue.com/cloud/ |
+| URLs | NEXTCLOUD.cmake | update URL default → https://updates.heyvaluex.com/ (`-UpdateUrl`; since 2026-11-29 staging https://updates.heyvaluex.com/cloud/, §4.1); help → https://help.heyvalue.com/cloud/ |
 | Server | NEXTCLOUD.cmake | APPLICATION_SERVER_URL → **https://cloud.heyvalue.com** (enforced); WIZARD_HIDE_SIGNUP_BUTTON / WIZARD_HIDE_SELF_HOST_BUTTON → ON |
 | Hard lock (D3) | new `src/gui/serverurllock.h`; `application.cpp`, `wizard/accountwizardcontroller.cpp`, `accountsetupcommandlinemanager.cpp` | build-enforced URL can't be replaced by `--overrideserverurl` or the `overrideServerUrl` config key; wizard and `--serverurl` reject other hosts |
 | Colours | NEXTCLOUD.cmake, theme/Style/Style.qml | #0082c9 → **#FE6540**; wizard selection/radio/info-box blues → orange shades; primary button #2b659a → #c9401a (white text 4.96:1) |
@@ -549,7 +582,7 @@ shell-extension DLL version resources (§2.2, `.rc` files in shell_integration/ 
 ```powershell
 powershell -File scripts\package.ps1 -Version 35.0                          # build + collect + MSI
 powershell -File scripts\package.ps1 -Version 35.0 -VersionBuild 1          # 35.0.3.1 (raise per release)
-powershell -File scripts\package.ps1 -Version 35.0 -UpdateUrl https://updates.heyvalue.com/
+powershell -File scripts\package.ps1 -Version 35.0 -VersionBuild 2 -Release -UpdateUrl https://updates.heyvalue.com/cloud/   # release (§4.1)
 powershell -File scripts\package.ps1 -Version 35.0 -SkipBuild               # re-package last Craft build
 powershell -File scripts\package.ps1 -Version 35.0 -CertThumbprint <sha1>   # + Authenticode signing
 ```
@@ -628,18 +661,25 @@ and qt.conf, no third-party notices; official installer UI also in de/fr/it/es).
     Not yet tested with a real token/cloud signer.
 - Wordmark installer images.
 - Size / packaging decisions 1-6 (Mircea, 2026-11-28): Qt translations + qt.conf, exclude list (scripts/package-exclude.txt) with a dependency gate, release link flags (scripts/release-flags.cmake) + per-release symbols, installer languages de/fr/it/es (no ro-RO for now), THIRD-PARTY-NOTICES.txt (scripts/third-party/). Details and implementation: docs/size-comparison-35.0.3.md.
-## 13. Release candidate 35.0.3.1 (2026-11-28)
+## 13. TEST build 35.0.3.1 (2026-11-28) — not for distribution
+
+**35.0.3.1 is a TEST build** (decided 2026-11-29): update URL `https://updates.heyvaluex.com/` (staging root), built
+before the `-Release` switch existed. It will be installed over 3.4.2 in the Sandbox and signed by the colleague as a
+**rehearsal of the signing process only** — the signed MSI must not be distributed or published in any feed.
+The first release will be **35.0.3.2** (`-Release -UpdateUrl https://updates.heyvalue.com/cloud/`, CLAUDE.md
+"Release checklist"). Its THIRD-PARTY-NOTICES.txt names the tag `heycloud-35.0.3.1`, which was renamed to the local
+tag `heycloud-35.0.3.1-test` (never pushed) — irrelevant because the build is never distributed.
 
 | Item | Value |
 |---|---|
-| Source commit | `969e7337c36a940770c8450957d6809a2d3a3502` (clean tree), local tag `heycloud-35.0.3.1` (not pushed) |
+| Source commit | `969e7337c36a940770c8450957d6809a2d3a3502` (clean tree), local tag `heycloud-35.0.3.1-test` (renamed from `heycloud-35.0.3.1`; never pushed) |
 | Command | `powershell -File scripts\package.ps1 -Version 35.0 -VersionBuild 1` → exit 0 |
 | MSI | `C:\heyvalue\build\35.0-package\HeyCloud-35.0.3.1-x64.msi`, 63.2 MB, NotSigned |
 | Identity | HeyCloud / HeyValue, ProductVersion 35.0.3.1, UpgradeCode {428A71CC-B73A-49B6-AA18-4CE3B296E0EE}, description "HeyCloud 35.0.3 (Git revision 969e733)" |
 | Installer languages | x64;1033,1031,1036,1040,3082 (en-US + de/fr/it/es transforms) |
 | Installed | 1938 files, 168.1 MB (was 247.7 MB; official Nextcloud 156.9 MB); no .pdb; qt.conf; 91 Qt/QtKeychain translation files; THIRD-PARTY-NOTICES.txt (21 components, source line with tag + commit) |
 | Our binaries | /OPT:REF /OPT:ICF, no incremental linking: heycloud.exe 12.4 → 6.6 MB, heycloudcmd 7.8 → 3.5, heycloudsync 5.7 → 2.6, CfApiShellExtensions 1.7 → 0.4 MB |
-| Update URL | https://updates.heyvaluex.com/ (no updates.nextcloud.org) |
+| Update URL | https://updates.heyvaluex.com/ = staging root, TEST build (no updates.nextcloud.org) |
 | Symbols | `C:\heyvalue\build\35.0-package\symbols-35.0.3.1\` (10 PDBs + BUILD-INFO.txt) |
 | Checks on the dev PC | dependency gate passed; all 170 DLLs load from the payload; `msiexec /a` extract started with PATH = System32 only and language=de: German wizard, locked to cloud.heyvalue.com, Qt catalog loaded |
 | Sign kit | `C:\heyvalue\build\35.0-package\sign-kit\HeyCloud-35.0.3.1-x64-sign-kit.zip`, 62.6 MB, SHA-256 `c0e88b48e52bc6c87834ada624a90e54f558718d869ef2e042b20e01a39fd3db` (kit tooling from commit 2d7123daaf; kit dry run reproduces the same MSI incl. languages) |

@@ -1,15 +1,29 @@
-# HeyCloud update server — what updates.heyvaluex.com must serve
+# HeyCloud update server — client-side contract
+
+This file describes only what the **clients** send and expect. The servers themselves (feed files, Nginx config,
+Cloudflare, deploy docs) live in the separate repository **heyvalue-update-server**.
+
+| | Base URL compiled into the client | Built with |
+|---|---|---|
+| **Production** | `https://updates.heyvalue.com/cloud/` | `scripts\package.ps1 -Release -UpdateUrl https://updates.heyvalue.com/cloud/` (only these builds are distributed) |
+| **Staging** | `https://updates.heyvaluex.com/cloud/` | default of build.ps1 / package.ps1 / NEXTCLOUD.cmake = TEST builds |
+| Staging, root | `https://updates.heyvaluex.com/` | early TEST builds 35.0.3.0 and 35.0.3.1 |
+
+Both hosts: Cloudflare in front of plain Nginx serving static files (decided by Mircea 2026-11-29). Guards and the
+release checklist: BRANDING.md §4.1, CLAUDE.md "Release checklist". A release build has **no runtime override** of the
+URL (BRANDING.md §4.2).
 
 Status: written in Stage B from the **v35.0.3** client source (branch heyvalue/35.0). The 4.0 and 3.17 clients
 have not been inspected yet; this file gets a per-version section in Stage E. Line numbers are v35.0.3.
 
 ## 1. What the client sends
 
-Base URL = CMake cache `APPLICATION_UPDATE_URL` (scripts/build.ps1 `-UpdateUrl`, default
-`https://updates.heyvaluex.com/`). The client appends a query string (`src/gui/updater/updater.cpp:60-108`):
+Base URL = CMake cache `APPLICATION_UPDATE_URL` (`-UpdateUrl`, see the table above). The client appends a query
+string (`src/gui/updater/updater.cpp:60-108`) directly to the base URL — so the base must end in `/`
+(`…/cloud/?version=…`; `…/cloud?version=…` would get a 301 from Nginx, which the check does not follow):
 
 ```
-GET https://updates.heyvaluex.com/?version=35.0.3.0&platform=win32&osRelease=windows&osVersion=11
+GET https://updates.heyvalue.com/cloud/?version=35.0.3.2&platform=win32&osRelease=windows&osVersion=11
     &kernelVersion=10.0.26200&oem=HeyCloud&buildArch=x86_64&currentArch=x86_64
     &versionsuffix=&channel=stable&msi=true
 ```
@@ -39,10 +53,10 @@ HTTP **200** with XML, root `<owncloudclient>` (`src/gui/updater/updateinfo.cpp:
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
 <owncloudclient>
-  <version>35.0.4.0</version>
+  <version>35.0.4.1</version>
   <versionstring>HeyCloud 35.0.4</versionstring>
   <web>https://heyvalue.com/heycloud/download</web>
-  <downloadurl>https://updates.heyvaluex.com/files/HeyCloud-35.0.4.0-x64.msi</downloadurl>
+  <downloadurl>https://updates.heyvalue.com/cloud/files/HeyCloud-35.0.4.1-x64.msi</downloadurl>
 </owncloudclient>
 ```
 
@@ -68,57 +82,47 @@ Rules:
   (`src/libsync/accessmanager.cpp:113-118`) and treats the result as "could not check for updates".
 - Empty body, invalid XML or a network error → "Could not check for new updates." (not an error dialog).
 
-## 3. Decision logic the server should implement
+## 3. What the feed must decide (implemented in heyvalue-update-server)
+
+Inputs worth using: `platform`, `oem`, `version`, `msi`. Everything else is informational. Branded clients always
+send `channel=stable`, so channels can't separate audiences — staging vs. production is the host name.
 
 ```
-if oem not in {HeyCloud}            -> <owncloudclient/>
-if platform == win32:
-    latest = newest released HeyCloud MSI for the client's major line policy (see below)
-    if latest.version > version     -> update XML for latest
-    else                            -> <owncloudclient/>
-macOS (sparkle=true)                -> Sparkle appcast (out of scope; needs our own EdDSA key)
-linux                               -> <owncloudclient/> or a web-only answer (no auto-install on Linux)
+if oem != HeyCloud                    -> <owncloudclient/>
+if platform == win32                  -> update XML for the newest MSI if its version > client version, else <owncloudclient/>
+macOS (sparkle=true)                  -> out of scope (Sparkle appcast, needs our own EdDSA key)
+linux                                 -> <owncloudclient/>
 ```
 
-Per client line (to confirm with Mircea — which line should each installed client move to?):
-
-| Client sends `version` | Suggested answer |
-|---|---|
-| `35.0.x.y` | newest 35.0 MSI |
-| `4.0.x.y` | newest 4.0 MSI, or 35.0 if those users should move up |
-| `3.17.x.y` | newest 3.17 MSI, or a newer line |
-
-Because all three lines share the same MSI UpgradeCode, any newer MSI upgrades an older install in place.
-
+With static files the server cannot compare versions: it always returns the same XML for a path, and the **client**
+decides (offers the update only if `<version>` is greater than its own). That is enough as long as each feed file
+names one MSI. All three lines (35.0 / 4.0 / 3.17) share the MSI UpgradeCode, so any newer MSI upgrades in place;
+which line a client should move to is a server-side decision (open, ask Mircea).
 ## 4. Testing without the real server
 
 1. Serve a static file locally, e.g. `python -m http.server 8080` in a folder with `index.html` containing the XML
    above (the client calls `http://127.0.0.1:8080/?version=…`; a static server ignores the query and returns
    `index.html`). Use the Craft Python (`C:\Python312-x64`), not the system Python.
 2. Dev build: `$env:OCC_UPDATE_URL = "http://127.0.0.1:8080/"` before starting the client (works only for
-   `NEXTCLOUD_DEV` builds, `updater.cpp:50-52`). Release build: `scripts\build.ps1 -UpdateUrl http://127.0.0.1:8080/`.
+   `NEXTCLOUD_DEV` builds, `updater.cpp:50-52`). Non-dev build: `scripts\build.ps1 -NoDev -UpdateUrl http://127.0.0.1:8080/` (a TEST build; `-Release` refuses this URL).
 3. Settings → About/Info → "Check for updates". Expect "update available" with `version` higher than the build,
    "No updates available…" with `<owncloudclient/>`.
 
 ## 5. Upstream reference implementation
 
-The client source references **github.com/nextcloud/client_updater_server** (`src/libsync/configfile.h:219`).
-That is Nextcloud's own updater server (PHP), which maps `platform`/`channel`/`oem`/`version` to the XML above
-(and Sparkle appcasts for macOS). It has not been reviewed yet; it is a good starting point for our server.
-**TODO:** review that project before implementing ours.
+Nextcloud's own updater server is **github.com/nextcloud/client_updater_server** (PHP; referenced in
+`src/libsync/configfile.h:219`). We don't use it (static Nginx feeds instead); it remains a reference for the
+response format.
 
-## 6. URL migration plan (updates.heyvaluex.com → updates.heyvalue.com)
+## 6. Hosts and migration
 
-- The update URL is compiled into each client. Clients built with the old URL keep asking **updates.heyvaluex.com forever**.
-- The update **check** does not follow HTTP redirects, so a 301 from the old host does **not** work for the check
-  (the client reports "Could not check for new updates"). The old host must answer with XML directly.
-- Plan:
-  1. Build a "bridge" release with `-UpdateUrl https://updates.heyvalue.com/`.
-  2. Serve that bridge release from **updates.heyvaluex.com** (the old host answers old clients with it).
-  3. Serve future releases from updates.heyvalue.com.
-  4. Keep updates.heyvaluex.com online (it can proxy/serve the same XML) until logs show almost no requests from
-     old versions; only then retire it. The `downloadurl` may point to the new host (downloads follow redirects).
-
+- The URL is compiled in; a client asks the same URL forever. Only `-Release` builds (production URL) are
+  distributed, so production clients never need a host migration.
+- Staging must keep answering at `https://updates.heyvaluex.com/` (root) only while the early TEST builds
+  35.0.3.0 / 35.0.3.1 are still installed somewhere for testing; all later test builds use `/cloud/`.
+- If a host ever changes again: the **check** does not follow redirects (a 301 makes the client report "Could not
+  check for new updates"), so the old host must answer with XML itself, pointing to a bridge release built with the
+  new URL. Downloads (`downloadurl`) do follow redirects (https only).
 ## 7. Legacy HeyValueCloud 3.4.2 clients (third feed)
 
 Verified against the legacy source `C:\heyvalue\ref\src-3.4.2\desktop` (Windows code path only). File:line refs
@@ -163,16 +167,18 @@ GET https://eitpmdvpblcfsr.s3-us-west-1.amazonaws.com/public/deployments/updates
 
 ### 7.3 Exact response to serve (Windows, D1 = upgrade path)
 
+Only a **release** build may be offered here (35.0.3.2 or later, built with `-Release`; never the TEST build 35.0.3.1).
+The `downloadurl` may also point to `https://updates.heyvalue.com/cloud/…` once that host serves files.
 Replace the content of the **same S3 object key** (`…/updates/heyvaluecloud.rss`; the key is compiled into the
 clients) with:
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
 <owncloudclient>
-  <version>35.0.3.1</version>
+  <version>35.0.3.2</version>
   <versionstring>HeyCloud 35.0.3</versionstring>
   <web>https://heyvalue.com/heycloud/download</web>
-  <downloadurl>https://eitpmdvpblcfsr.s3-us-west-1.amazonaws.com/public/deployments/updates/HeyCloud-35.0.3.1-x64.msi</downloadurl>
+  <downloadurl>https://eitpmdvpblcfsr.s3-us-west-1.amazonaws.com/public/deployments/updates/HeyCloud-35.0.3.2-x64.msi</downloadurl>
 </owncloudclient>
 ```
 

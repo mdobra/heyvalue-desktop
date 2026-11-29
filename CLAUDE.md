@@ -61,29 +61,39 @@ Logo (white / monochrome)   = branding/logo-white.svg   (tray icon, dark backgro
 Logo (square, padded)       = branding/logo-square.svg  (source for app/tray icons; 8% transparent padding)
 Wordmark (logo + text)      = TODO: "HeyCloud" wordmark still needed for installer images (ask Mircea)
 Updater                     = ENABLED, own update server (see "Updater" below)
-Update URL (now)            = https://updates.heyvaluex.com/
-Update URL (later)          = https://updates.heyvalue.com/
+Update URL PRODUCTION       = https://updates.heyvalue.com/cloud/    (release builds only: package.ps1 -Release)
+Update URL STAGING          = https://updates.heyvaluex.com/cloud/   (default for every other build = TEST build)
+                              staging also answers at https://updates.heyvaluex.com/ for the early test builds
+                              (35.0.3.0, 35.0.3.1)
 ```
 
-### Updater — own update server, URL switch planned
+### Updater — own update server (decided by Mircea 2026-11-29)
 
+- Two hosts, same path `/cloud/`: **production** `https://updates.heyvalue.com/cloud/`, **staging**
+  `https://updates.heyvaluex.com/cloud/`. Both are Cloudflare in front of plain Nginx serving static feed files
+  (no Worker, no PHP). Feeds, Nginx config and deploy docs live in the separate repo **heyvalue-update-server**;
+  docs/update-server.md here keeps only the client side (what each client version sends / expects).
 - The client must check for updates ONLY at our server, never at updates.nextcloud.org.
-- The update URL must be a single build-time setting (CMake cache variable, e.g. `APPLICATION_UPDATE_URL`
-  in current sources — verify the exact name in EACH version) with default `https://updates.heyvaluex.com/`.
-  scripts/build.ps1 and scripts/package.ps1 pass it via `-UpdateUrl`, so switching to
-  `https://updates.heyvalue.com/` later is a rebuild, not a code change. No hard-coded URLs in C++.
+- The update URL is a single build-time setting: CMake cache `APPLICATION_UPDATE_URL` (verify the name in EACH
+  version), default = staging. scripts/build.ps1 and scripts/package.ps1 pass it via `-UpdateUrl`; the URLs and
+  checks are in scripts/update-url.ps1. No hard-coded URLs in C++. Keep the trailing slash (the update check does
+  not follow redirects, so `.../cloud?version=…` → 301 would fail).
+- **Only `-Release` builds may be distributed.** `-Release` requires `-UpdateUrl https://updates.heyvalue.com/cloud/`
+  exactly and fails on any URL containing `heyvaluex`. Every build without `-Release` is a TEST build (staging URL,
+  tag `heycloud-<ver>-test`, never pushed, never distributed). make-sign-kit.ps1 prints the baked URL and refuses
+  `-Release` for a staging build.
+- Release builds have **no runtime override** for the update URL (env `OCC_UPDATE_URL` works only in NEXTCLOUD_DEV
+  builds). To test against staging, build a TEST build (default URL); see BRANDING.md §4.
 - In Stage B, document in BRANDING.md exactly how the updater works in each version:
   the request URL format and query parameters the client sends (version, platform, OS, channel…),
   the response format it expects (XML/JSON fields), how Windows updates are downloaded and run (MSI/EXE),
   whether signatures/hashes are verified, update channels (stable/beta), and any runtime override
   (config file key or environment variable) useful for testing.
-- Also write `docs/update-server.md`: what the update server at updates.heyvaluex.com must serve so the
-  three client versions get correct answers (example responses per version/platform), and how Nextcloud's
-  own update server project implements it, if one exists upstream.
-- URL migration plan (document, don't implement unless asked): clients already installed keep asking the
-  OLD URL forever. So updates.heyvaluex.com must stay online and serve a "bridge" release built with the
-  new URL; only after most clients updated can it be retired (or permanently redirect to the new host —
-  check whether the client follows HTTP redirects).
+- `docs/update-server.md`: client-side contract only (request parameters, expected XML, redirects, per version);
+  server implementation → heyvalue-update-server repo.
+- Installed clients keep asking their compiled URL forever. Since only `-Release` builds (production URL) are
+  distributed, no migration is needed for them; staging must keep answering at `/` only as long as the early
+  test builds (35.0.3.0/35.0.3.1, URL https://updates.heyvaluex.com/) are still installed for testing.
 - Test: point a dev build at a local/test update response (or the real server once it exists) and confirm
   the client shows "update available" for a higher version and "up to date" otherwise.
 
@@ -174,11 +184,31 @@ runs the client from `<build dir>\bin`.
 Installer (Stage D, see BRANDING.md §12):
 
 ```powershell
-powershell -File scripts\package.ps1 -Version 35.0                    # Craft build + collect + WiX MSI
-powershell -File scripts\package.ps1 -Version 35.0 -SkipBuild         # re-package the last Craft build
+powershell -File scripts\package.ps1 -Version 35.0                    # TEST build (staging URL): Craft build + collect + WiX MSI
+powershell -File scripts\package.ps1 -Version 35.0 -SkipBuild         # re-package the last Craft build (TEST only)
 powershell -File scripts\package.ps1 -Version 35.0 -VersionBuild 1 -CertThumbprint <sha1>   # token on this PC
-powershell -File scripts\sign-kit\make-sign-kit.ps1 -Version 35.0   # zip for the remote signer (token abroad)
+powershell -File scripts\sign-kit\make-sign-kit.ps1 -Version 35.0   # TEST kit for the remote signer (token abroad)
 ```
+
+### Release checklist (first release: 35.0.3.2 — not built yet)
+
+1. Clean tree on heyvalue/35.0, everything committed and pushed: `git status` → clean; note `git rev-parse HEAD`.
+2. Build: `powershell -File scripts\package.ps1 -Version 35.0 -VersionBuild 2 -Release -UpdateUrl https://updates.heyvalue.com/cloud/`
+   (fails on a dirty tree, `-SkipBuild`, `-VersionBuild 0` or any other URL).
+3. Verify the baked URL: the package report line `Build kind  RELEASE  update URL https://updates.heyvalue.com/cloud/`,
+   `C:\heyvalue\build\35.0-package\build-info.json` (`"release": true`), and independently
+   `Select-String -Path C:\heyvalue\build\35.0-package\harvest\heycloud*.exe,C:\heyvalue\build\35.0-package\harvest\heycloudsync.dll -Pattern 'https://updates\.[a-z.]+/[!-~]*' -AllMatches | % { $_.Matches.Value } | sort -u`
+   → only `https://updates.heyvalue.com/cloud/`. Plus the usual RC checks (BRANDING.md §13).
+4. Kit: `powershell -File scripts\sign-kit\make-sign-kit.ps1 -Version 35.0 -Release` → zip `HeyCloud-35.0.3.2-x64-sign-kit.zip`
+   (no `-TEST`); send the printed SHA-256 separately (phone/Signal).
+5. Colleague signs (`sign-and-build.ps1`, README) and sends back the `out` folder.
+6. Verify signatures on the returned MSI: `Get-AuthenticodeSignature <msi>` → Valid, signer = HeyValue certificate,
+   `TimeStamperCertificate` present; SHA-256 equals `out\SHA256SUMS.txt`; extract with `msiexec /a` into a temp dir
+   (no install) and check every `heycloud*.exe/dll`, `NCContextMenu.dll`, `NCOverlays.dll`, `CfApiShellExtensions.dll`
+   is Valid + timestamped and the baked URL is still production.
+7. Sandbox test with the signed MSI (`scripts\sandbox\heycloud-test.wsb`, phases auto + manual-checks; 3.4.2 upgrade).
+8. Tag: `git tag -a heycloud-35.0.3.2 <commit from step 1> -m "HeyCloud 35.0.3.2 release"`.
+9. Push the tag (ask Mircea first): `git push origin heycloud-35.0.3.2`. Never push `*-test` tags.
 
 Output: `C:\heyvalue\build\<version>-package\HeyCloud-<ver>-x64.msi`. Install tests only in Windows Sandbox:
 double-click `scripts\sandbox\heycloud-test.wsb` (results in `<version>-package\sandbox-results`). Never install
