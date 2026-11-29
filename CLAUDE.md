@@ -204,8 +204,17 @@ Release/installer builds must NOT use NEXTCLOUD_DEV.
   driven by our one-command wrapper `scripts/linux/build-appimage.sh`. Adapt for branding via env/CMake options;
   patch the upstream script only where unavoidable (small, documented in BRANDING.md).
 - Same brand values as Windows: server lock (`APPLICATION_SERVER_URL_ENFORCE`, D3 lock patch), Sign up/Self-host
-  hidden, `APPLICATION_UPDATE_URL` as a build-time setting (wrapper option `--update-url`, default
-  https://updates.heyvaluex.com/), plain version `35.0.3` (no suffix).
+  hidden, `APPLICATION_UPDATE_URL` as a build-time setting (wrapper option `--update-url`), plain version `35.0.3`.
+- Update server (decided 2026-11-29): PRODUCTION `https://updates.heyvalue.com/cloud/`, STAGING
+  `https://updates.heyvaluex.com/cloud/`. Linux clients only get a notification + `<web>` link (upstream behaviour).
+  - TEST build (default): staging URL unless `--update-url` is given. Never publish a TEST build.
+  - RELEASE build (`--release`): `--update-url` mandatory and must be exactly the production URL; the script fails on
+    "heyvaluex", on any other URL and on `--worktree`. It also verifies the URL baked into the finished AppImage.
+  - BUILD-INFO.txt and the script output state TEST/RELEASE and the baked-in update URL.
+  - `--export` copies AppImage, SHA256SUMS, BUILD-INFO.txt, THIRD-PARTY-NOTICES.txt to
+    `C:\heyvalue\releases\linux\<version>\` (RELEASE, never overwritten) or `<version>-test\` (TEST).
+  - The first AppImage `HeyCloud-35.0.3.0` (SHA-256 1c03f18d…, built 2026-11-29 with `https://updates.heyvaluex.com/`,
+    no `/cloud/`) is a **TEST build** — don't publish it.
 - Linux identity (must not collide with the official Nextcloud client):
   application ID / .desktop file / hicolor icon name `com.heyvalue.cloud.desktopclient`, icons generated from
   `branding/*.svg`, autostart entry `~/.config/autostart/<id>.desktop`, file-manager integration names
@@ -214,12 +223,14 @@ Release/installer builds must NOT use NEXTCLOUD_DEV.
 - Legacy HeyValueCloud never existed on Linux: no migration needed, and importing accounts from the official
   Nextcloud client must stay disabled.
 - Run the AppImage under WSLg (GUI works on Windows 11). Tray icon and file-manager integration can't be judged in
-  WSLg — they need a real Linux desktop VM (open item).
+  WSLg — they need a real Linux desktop VM (open item). Use throw-away `XDG_CONFIG_HOME`/`XDG_DATA_HOME`/
+  `XDG_CACHE_HOME` dirs; starting the AppImage a second time opens Settings (no tray in WSLg). Screenshots go to
+  `~/heyvalue/build/35.0-linux/screenshots/`; don't leave helper scripts or images under `C:\Users\Public`.
 
 ```bash
-scripts/linux/build-appimage.sh                       # build HeyCloud AppImage in the upstream container
-scripts/linux/build-appimage.sh --clean               # wipe ~/heyvalue/build/35.0-linux first
-scripts/linux/build-appimage.sh --update-url https://updates.heyvalue.com/
+scripts/linux/build-appimage.sh                       # TEST build (staging update URL) in the upstream container
+scripts/linux/build-appimage.sh --clean --export      # wipe ~/heyvalue/build/35.0-linux first; export to <version>-test
+scripts/linux/build-appimage.sh --release --update-url https://updates.heyvalue.com/cloud/ --build-number 1 --export
 ```
 
 ---

@@ -5,13 +5,16 @@
 # Build the HeyCloud AppImage with upstream's own pipeline: the container image and admin/linux/build-appimage.sh
 # used by .github/workflows/linux-appimage.yml, with HeyCloud settings. See BRANDING.md "Linux".
 #
-#   scripts/linux/build-appimage.sh                    # committed HEAD -> ~/heyvalue/build/35.0-linux/out
-#   scripts/linux/build-appimage.sh --clean            # wipe the build dir first (tool cache is kept)
+#   scripts/linux/build-appimage.sh                    # TEST build of committed HEAD, staging update URL
+#   scripts/linux/build-appimage.sh --clean --export   # wipe the build dir (keeps screenshots/); copy result to C:\heyvalue\releases
 #   scripts/linux/build-appimage.sh --worktree         # include uncommitted changes (dev only, marked "-dirty")
-#   scripts/linux/build-appimage.sh --update-url https://updates.heyvalue.com/ --build-number 1
+#   scripts/linux/build-appimage.sh --release --update-url https://updates.heyvalue.com/cloud/ --build-number 1 --export
 #   scripts/linux/build-appimage.sh --build-dir ~/heyvalue/build/35.0-linux-updtest --update-url http://127.0.0.1:8080/
 #
+# TEST (default): update URL = staging https://updates.heyvaluex.com/cloud/ unless --update-url is given.
+# RELEASE (--release): --update-url is mandatory and must be exactly https://updates.heyvalue.com/cloud/; no --worktree.
 # Output: out/HeyCloud-<version>-x86_64.AppImage, out/SHA256SUMS, out/BUILD-INFO.txt, out/THIRD-PARTY-NOTICES.txt
+# --export copies those four to /mnt/c/heyvalue/releases/linux/<version>[-test]/ (test builds: "-test" folder).
 set -euo pipefail
 
 # --- pinned inputs (update together, record in BRANDING.md) ---------------------------------------------------------
@@ -27,15 +30,22 @@ APPIMAGETOOL_SHA256="ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb3
 # --- options ----------------------------------------------------------------------------------------------------------
 BUILD_DIR="${HOME}/heyvalue/build/35.0-linux"
 TOOLS_DIR="${HOME}/heyvalue/build/linux-tools"
-UPDATE_URL="https://updates.heyvaluex.com/"
+STAGING_UPDATE_URL="https://updates.heyvaluex.com/cloud/"
+PRODUCTION_UPDATE_URL="https://updates.heyvalue.com/cloud/"
+EXPORT_ROOT="/mnt/c/heyvalue/releases/linux"
+UPDATE_URL=""
 BUILD_NUMBER=0
 CLEAN=0
 WORKTREE=0
-usage() { sed -n '5,14p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+RELEASE=0
+EXPORT=0
+usage() { sed -n '5,17p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 while [ $# -gt 0 ]; do
     case "$1" in
         --clean) CLEAN=1 ;;
         --worktree) WORKTREE=1 ;;
+        --release) RELEASE=1 ;;
+        --export) EXPORT=1 ;;
         --update-url) UPDATE_URL="$2"; shift ;;
         --build-number) BUILD_NUMBER="$2"; shift ;;
         --build-dir) BUILD_DIR="$2"; shift ;;
@@ -44,9 +54,20 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
-[[ "$BUILD_NUMBER" =~ ^[0-9]+$ ]] || { echo "--build-number must be a number" >&2; exit 1; }
+fail() { echo "ERROR: $*" >&2; exit 1; }
+[[ "$BUILD_NUMBER" =~ ^[0-9]+$ ]] || fail "--build-number must be a number"
+if [ "$RELEASE" = 1 ]; then
+    BUILD_TYPE="RELEASE"
+    [ -n "$UPDATE_URL" ] || fail "--release needs --update-url $PRODUCTION_UPDATE_URL"
+    [[ "$UPDATE_URL" != *heyvaluex* ]] || fail "--release with a staging update URL ($UPDATE_URL)"
+    [ "$UPDATE_URL" = "$PRODUCTION_UPDATE_URL" ] || fail "--release needs --update-url $PRODUCTION_UPDATE_URL (got $UPDATE_URL)"
+    [ "$WORKTREE" = 0 ] || fail "--release builds committed HEAD only (no --worktree)"
+else
+    BUILD_TYPE="TEST"
+    UPDATE_URL="${UPDATE_URL:-$STAGING_UPDATE_URL}"
+fi
 # https only; plain http is accepted for a local test server (docs/update-server.md "Testing")
-[[ "$UPDATE_URL" =~ ^https://|^http://(127\.0\.0\.1|localhost)[:/] ]] || { echo "--update-url must be an https:// URL" >&2; exit 1; }
+[[ "$UPDATE_URL" =~ ^https://|^http://(127\.0\.0\.1|localhost)[:/] ]] || fail "--update-url must be an https:// URL"
 
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$REPO"
@@ -59,11 +80,15 @@ if [ "$WORKTREE" = 1 ] && [ -n "$(git status --porcelain)" ]; then REVISION="${C
 APPIMAGE="HeyCloud-${FULL_VERSION}-x86_64.AppImage"
 
 command -v docker >/dev/null || { echo "docker not found" >&2; exit 1; }
-[ "$CLEAN" = 1 ] && rm -rf "$BUILD_DIR"
+# --clean keeps screenshots/ (WSLg test screenshots, CLAUDE.md "Linux")
+if [ "$CLEAN" = 1 ] && [ -d "$BUILD_DIR" ]; then
+    find "$BUILD_DIR" -mindepth 1 -maxdepth 1 ! -name screenshots -exec rm -rf {} +
+fi
 mkdir -p "$BUILD_DIR"/{src,out,logs} "$TOOLS_DIR"
 LOG="$BUILD_DIR/logs/build-$(date +%Y%m%d-%H%M%S).log"
 exec > >(tee "$LOG") 2>&1
-echo "HeyCloud AppImage $FULL_VERSION, commit $REVISION, update URL $UPDATE_URL"
+echo "HeyCloud AppImage $FULL_VERSION ($BUILD_TYPE build), commit $REVISION"
+echo "Update URL baked in: $UPDATE_URL"
 echo "Build dir $BUILD_DIR, log $LOG"
 
 # --- pinned tools, verified on the host, cached in TOOLS_DIR (checked again inside the container) --------------------
@@ -121,16 +146,43 @@ rm -f "$BUILD_DIR"/out/*.AppImage
 mv "${built[0]}" "$BUILD_DIR/out/$APPIMAGE"
 chmod a+x "$BUILD_DIR/out/$APPIMAGE"
 ( cd "$BUILD_DIR/out" && sha256sum "$APPIMAGE" > SHA256SUMS )
+
+# --- verify the update URL baked into the finished AppImage -----------------------------------------------------------
+CHECK="$(mktemp -d)"
+( cd "$CHECK" && "$BUILD_DIR/out/$APPIMAGE" --appimage-extract 'usr/bin/heycloud' >/dev/null \
+              && "$BUILD_DIR/out/$APPIMAGE" --appimage-extract 'usr/lib/libheycloudsync.so*' >/dev/null )
+BAKED="$(strings "$CHECK"/squashfs-root/usr/bin/heycloud "$CHECK"/squashfs-root/usr/lib/libheycloudsync.so* \
+         | grep -oE 'https?://(updates\.[A-Za-z0-9.-]+|127\.0\.0\.1(:[0-9]+)?|localhost(:[0-9]+)?)/[A-Za-z0-9/_.-]*' | sort -u)"
+rm -rf "$CHECK"
+[ "$BAKED" = "$UPDATE_URL" ] || fail "update URL in the AppImage is '$BAKED', expected '$UPDATE_URL'"
+if [ "$RELEASE" = 1 ] && grep -q heyvaluex <<<"$BAKED"; then fail "RELEASE AppImage contains a staging URL"; fi
+echo "Verified update URL in the AppImage: $BAKED"
+
 cat > "$BUILD_DIR/out/BUILD-INFO.txt" <<EOF
-HeyCloud $FULL_VERSION (Linux x86_64 AppImage)
+HeyCloud $FULL_VERSION (Linux x86_64 AppImage) - $BUILD_TYPE build
+Update URL:    $UPDATE_URL
 Source:        https://github.com/mdobra/heyvalue-desktop commit $REVISION
 Built:         $(date -u +%Y-%m-%dT%H:%M:%SZ)
 Image:         $IMAGE
 linuxdeploy:   $LINUXDEPLOY_URL ($LINUXDEPLOY_SHA256)
 plugin-qt:     $LINUXDEPLOY_QT_URL ($LINUXDEPLOY_QT_SHA256)
 appimagetool:  $APPIMAGETOOL_URL ($APPIMAGETOOL_SHA256)
-Update URL:    $UPDATE_URL
 EOF
 echo
-echo "Done: $BUILD_DIR/out/$APPIMAGE"
+echo "Done ($BUILD_TYPE build, update URL $UPDATE_URL): $BUILD_DIR/out/$APPIMAGE"
 cat "$BUILD_DIR/out/SHA256SUMS"
+
+# --- export to the Windows release folder -----------------------------------------------------------------------------
+if [ "$EXPORT" = 1 ]; then
+    DEST="$EXPORT_ROOT/$FULL_VERSION"
+    [ "$RELEASE" = 1 ] || DEST="$DEST-test"
+    [ -d "$EXPORT_ROOT" ] || fail "export folder $EXPORT_ROOT does not exist"
+    if [ "$RELEASE" = 1 ] && [ -n "$(ls -A "$DEST" 2>/dev/null)" ]; then
+        fail "$DEST already exists - a RELEASE export is never overwritten (use a new --build-number)"
+    fi
+    mkdir -p "$DEST"
+    cp "$BUILD_DIR/out/$APPIMAGE" "$BUILD_DIR/out/SHA256SUMS" "$BUILD_DIR/out/BUILD-INFO.txt" \
+       "$BUILD_DIR/out/THIRD-PARTY-NOTICES.txt" "$DEST/"
+    ( cd "$DEST" && sha256sum -c SHA256SUMS ) || fail "checksum mismatch after export to $DEST"
+    echo "Exported ($BUILD_TYPE build) to $DEST"
+fi
