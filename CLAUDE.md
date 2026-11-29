@@ -216,6 +216,11 @@ Release/installer builds must NOT use NEXTCLOUD_DEV.
   - Naming (decided 2026-11-29, same rule as Windows): TEST artifacts carry `-TEST` in the file name
     (`HeyCloud-<ver>-TEST-x86_64.AppImage`), RELEASE artifacts never do (`HeyCloud-<ver>-x86_64.AppImage`). The script
     enforces it from `--release`. TEST files go to staging only, release names are reserved for production.
+  - Build numbers (decided 2026-11-29): `--build-number` is mandatory. TEST builds use 90+ (35.0.3.90, .91, …);
+    RELEASE numbers stay small and sequential (.2, .3, …; 1–89, higher than any existing Linux release of the version).
+    Test builds never overwrite each other: the script refuses to build when the artifact name already exists in
+    `out/` or the export folder, and refuses to export over a file with a different SHA-256. Each build has its own
+    folder `out/<version>[-TEST]/`; `--clean` keeps `out/`. `--dry-run` shows the name and suggests the next free number.
   - The first AppImage `HeyCloud-35.0.3.0` (SHA-256 1c03f18d…, built 2026-11-29 with `https://updates.heyvaluex.com/`,
     no `/cloud/`) is a **TEST build** — don't publish it.
 - Linux identity (must not collide with the official Nextcloud client):
@@ -231,9 +236,10 @@ Release/installer builds must NOT use NEXTCLOUD_DEV.
   `~/heyvalue/build/35.0-linux/screenshots/`; don't leave helper scripts or images under `C:\Users\Public`.
 
 ```bash
-scripts/linux/build-appimage.sh                       # TEST build (staging update URL) in the upstream container
-scripts/linux/build-appimage.sh --clean --export      # wipe ~/heyvalue/build/35.0-linux first; export to <version>-TEST
-scripts/linux/build-appimage.sh --release --update-url https://updates.heyvalue.com/cloud/ --build-number 1 --export
+scripts/linux/build-appimage.sh --build-number 90 --dry-run   # check name / next free number, build nothing
+scripts/linux/build-appimage.sh --build-number 90 --export     # TEST build (staging URL) -> <version>-TEST
+scripts/linux/build-appimage.sh --build-number 91 --clean --export
+scripts/linux/build-appimage.sh --release --update-url https://updates.heyvalue.com/cloud/ --build-number 2 --export
 ```
 
 ---
