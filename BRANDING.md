@@ -205,6 +205,15 @@ Full details and server-side contract: **docs/update-server.md**. Summary:
   then writes `build-info.json` (version, commit, tag, release, updateUrl). make-sign-kit.ps1 prints the baked URL;
   with `-Release` it refuses a build whose binaries or build-info are not production/release. Test kits are named
   `…-TEST-sign-kit.zip` and sign-and-build.ps1 shows "TEST … not for distribution".
+- **Artifact naming (Mircea, 2026-11-29):** TEST artifacts contain `-TEST` right before the architecture, RELEASE
+  artifacts never do — `HeyCloud-<ver>-TEST-x64.msi`, `HeyCloud-<ver>-TEST-x64-sign-kit.zip`, `symbols-<ver>-TEST\`,
+  `HeyCloud-<ver>-TEST-x86_64.AppImage`; release: `HeyCloud-<ver>-x64.msi` etc. `Get-HeyCloudArtifactName` /
+  `Assert-HeyCloudArtifactName` (scripts/update-url.ps1) are used by package.ps1 (renames the WiX output),
+  make-sign-kit.ps1 (test kits from older builds get the `-TEST` MSI name in kit-info.json; `-Release` refuses a
+  `-TEST` name) and sign-and-build.ps1 (refuses a kit whose kind and MSI name disagree). Linux: scripts/build-appimage.sh
+  (`--release`, same URL and naming rules) wraps upstream admin/linux/build-appimage.sh, which got one hook line
+  (`${EXTRA_CMAKE_ARGS}`, empty by default = upstream behaviour). The AppImage build itself has **not been run**
+  (needs the upstream Linux container); only its guards were tested with `--dry-run`.
 - Test builds use the tag `heycloud-<ver>-test` (local only, never pushed) — also written into their
   THIRD-PARTY-NOTICES.txt source line.
 

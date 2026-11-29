@@ -82,6 +82,11 @@ Update URL STAGING          = https://updates.heyvaluex.com/cloud/   (default fo
   exactly and fails on any URL containing `heyvaluex`. Every build without `-Release` is a TEST build (staging URL,
   tag `heycloud-<ver>-test`, never pushed, never distributed). make-sign-kit.ps1 prints the baked URL and refuses
   `-Release` for a staging build.
+- **Artifact naming (enforced):** TEST artifacts have `-TEST` right before the architecture, RELEASE artifacts never
+  contain `-TEST`: `HeyCloud-35.0.3.1-TEST-x64.msi`, `HeyCloud-35.0.3.1-TEST-x64-sign-kit.zip`,
+  `HeyCloud-35.0.3.0-TEST-x86_64.AppImage` vs. `HeyCloud-35.0.3.2-x64.msi`. Rule in scripts/update-url.ps1
+  (`Get-HeyCloudArtifactName`), applied by package.ps1 / make-sign-kit.ps1 (`-Release`), checked again by
+  sign-and-build.ps1, and by scripts/build-appimage.sh (`--release`, same URL rules; Linux, never run yet).
 - Release builds have **no runtime override** for the update URL (env `OCC_UPDATE_URL` works only in NEXTCLOUD_DEV
   builds). To test against staging, build a TEST build (default URL); see BRANDING.md §4.
 - In Stage B, document in BRANDING.md exactly how the updater works in each version:
@@ -210,7 +215,9 @@ powershell -File scripts\sign-kit\make-sign-kit.ps1 -Version 35.0   # TEST kit f
 8. Tag: `git tag -a heycloud-35.0.3.2 <commit from step 1> -m "HeyCloud 35.0.3.2 release"`.
 9. Push the tag (ask Mircea first): `git push origin heycloud-35.0.3.2`. Never push `*-test` tags.
 
-Output: `C:\heyvalue\build\<version>-package\HeyCloud-<ver>-x64.msi`. Install tests only in Windows Sandbox:
+Output: `C:\heyvalue\build\<version>-package\HeyCloud-<ver>-TEST-x64.msi` (TEST) or `HeyCloud-<ver>-x64.msi` (`-Release`).
+Linux (inside the upstream AppImage container, see the script header): `bash scripts/build-appimage.sh [--release --version-build N --update-url https://updates.heyvalue.com/cloud/] [--dry-run]`.
+Install tests only in Windows Sandbox:
 double-click `scripts\sandbox\heycloud-test.wsb` (results in `<version>-package\sandbox-results`). Never install
 test MSIs on the dev PC.
 
