@@ -10,11 +10,14 @@
 #   scripts/linux/build-appimage.sh --worktree         # include uncommitted changes (dev only, marked "-dirty")
 #   scripts/linux/build-appimage.sh --release --update-url https://updates.heyvalue.com/cloud/ --build-number 1 --export
 #   scripts/linux/build-appimage.sh --build-dir ~/heyvalue/build/35.0-linux-updtest --update-url http://127.0.0.1:8080/
+#   scripts/linux/build-appimage.sh --release ... --dry-run   # only check options + print names, build nothing
 #
 # TEST (default): update URL = staging https://updates.heyvaluex.com/cloud/ unless --update-url is given.
 # RELEASE (--release): --update-url is mandatory and must be exactly https://updates.heyvalue.com/cloud/; no --worktree.
-# Output: out/HeyCloud-<version>-x86_64.AppImage, out/SHA256SUMS, out/BUILD-INFO.txt, out/THIRD-PARTY-NOTICES.txt
-# --export copies those four to /mnt/c/heyvalue/releases/linux/<version>[-test]/ (test builds: "-test" folder).
+# Naming: TEST builds -> HeyCloud-<version>-TEST-x86_64.AppImage, RELEASE builds -> HeyCloud-<version>-x86_64.AppImage
+#         (a RELEASE artifact never contains "-TEST"; same rule as scripts\update-url.ps1 on Windows).
+# Output: out/<AppImage>, out/SHA256SUMS, out/BUILD-INFO.txt, out/THIRD-PARTY-NOTICES.txt
+# --export copies those four to /mnt/c/heyvalue/releases/linux/<version>[-TEST]/ (test builds: "-TEST" folder).
 set -euo pipefail
 
 # --- pinned inputs (update together, record in BRANDING.md) ---------------------------------------------------------
@@ -39,13 +42,15 @@ CLEAN=0
 WORKTREE=0
 RELEASE=0
 EXPORT=0
-usage() { sed -n '5,17p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+DRY_RUN=0
+usage() { sed -n '5,20p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 while [ $# -gt 0 ]; do
     case "$1" in
         --clean) CLEAN=1 ;;
         --worktree) WORKTREE=1 ;;
         --release) RELEASE=1 ;;
         --export) EXPORT=1 ;;
+        --dry-run) DRY_RUN=1 ;;
         --update-url) UPDATE_URL="$2"; shift ;;
         --build-number) BUILD_NUMBER="$2"; shift ;;
         --build-dir) BUILD_DIR="$2"; shift ;;
@@ -77,7 +82,26 @@ FULL_VERSION="${VERSION}.${BUILD_NUMBER}"
 COMMIT="$(git rev-parse HEAD)"
 REVISION="$COMMIT"
 if [ "$WORKTREE" = 1 ] && [ -n "$(git status --porcelain)" ]; then REVISION="${COMMIT}-dirty"; fi
-APPIMAGE="HeyCloud-${FULL_VERSION}-x86_64.AppImage"
+# Artifact naming rule: TEST artifacts carry "-TEST", RELEASE artifacts never do (checked again before export).
+assert_artifact_name() { # <file name>
+    if [ "$RELEASE" = 1 ]; then
+        [[ "$1" != *-TEST* ]] || fail "RELEASE artifact must not contain '-TEST': $1"
+    else
+        [[ "$1" == *-TEST* ]] || fail "TEST artifact must contain '-TEST': $1"
+    fi
+}
+if [ "$RELEASE" = 1 ]; then APPIMAGE="HeyCloud-${FULL_VERSION}-x86_64.AppImage"
+else APPIMAGE="HeyCloud-${FULL_VERSION}-TEST-x86_64.AppImage"; fi
+assert_artifact_name "$APPIMAGE"
+EXPORT_DEST="$EXPORT_ROOT/$FULL_VERSION"
+[ "$RELEASE" = 1 ] || EXPORT_DEST="$EXPORT_DEST-TEST"
+if [ "$DRY_RUN" = 1 ]; then
+    echo "DRY RUN: $BUILD_TYPE build $FULL_VERSION, commit $REVISION"
+    echo "  update URL: $UPDATE_URL"
+    echo "  artifact:   $APPIMAGE"
+    [ "$EXPORT" = 1 ] && echo "  export to:  $EXPORT_DEST"
+    exit 0
+fi
 
 command -v docker >/dev/null || { echo "docker not found" >&2; exit 1; }
 # --clean keeps screenshots/ (WSLg test screenshots, CLAUDE.md "Linux")
@@ -143,6 +167,7 @@ docker run --rm \
 built=( "$BUILD_DIR"/src/heycloud-*-x86_64.AppImage )
 [ -f "${built[0]}" ] || { echo "No AppImage produced" >&2; exit 1; }
 rm -f "$BUILD_DIR"/out/*.AppImage
+assert_artifact_name "$APPIMAGE"
 mv "${built[0]}" "$BUILD_DIR/out/$APPIMAGE"
 chmod a+x "$BUILD_DIR/out/$APPIMAGE"
 ( cd "$BUILD_DIR/out" && sha256sum "$APPIMAGE" > SHA256SUMS )
@@ -174,8 +199,8 @@ cat "$BUILD_DIR/out/SHA256SUMS"
 
 # --- export to the Windows release folder -----------------------------------------------------------------------------
 if [ "$EXPORT" = 1 ]; then
-    DEST="$EXPORT_ROOT/$FULL_VERSION"
-    [ "$RELEASE" = 1 ] || DEST="$DEST-test"
+    DEST="$EXPORT_DEST"
+    assert_artifact_name "$APPIMAGE"
     [ -d "$EXPORT_ROOT" ] || fail "export folder $EXPORT_ROOT does not exist"
     if [ "$RELEASE" = 1 ] && [ -n "$(ls -A "$DEST" 2>/dev/null)" ]; then
         fail "$DEST already exists - a RELEASE export is never overwritten (use a new --build-number)"

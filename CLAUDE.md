@@ -212,7 +212,10 @@ Release/installer builds must NOT use NEXTCLOUD_DEV.
     "heyvaluex", on any other URL and on `--worktree`. It also verifies the URL baked into the finished AppImage.
   - BUILD-INFO.txt and the script output state TEST/RELEASE and the baked-in update URL.
   - `--export` copies AppImage, SHA256SUMS, BUILD-INFO.txt, THIRD-PARTY-NOTICES.txt to
-    `C:\heyvalue\releases\linux\<version>\` (RELEASE, never overwritten) or `<version>-test\` (TEST).
+    `C:\heyvalue\releases\linux\<version>\` (RELEASE, never overwritten) or `<version>-TEST\` (TEST).
+  - Naming (decided 2026-11-29, same rule as Windows): TEST artifacts carry `-TEST` in the file name
+    (`HeyCloud-<ver>-TEST-x86_64.AppImage`), RELEASE artifacts never do (`HeyCloud-<ver>-x86_64.AppImage`). The script
+    enforces it from `--release`. TEST files go to staging only, release names are reserved for production.
   - The first AppImage `HeyCloud-35.0.3.0` (SHA-256 1c03f18d…, built 2026-11-29 with `https://updates.heyvaluex.com/`,
     no `/cloud/`) is a **TEST build** — don't publish it.
 - Linux identity (must not collide with the official Nextcloud client):
@@ -229,7 +232,7 @@ Release/installer builds must NOT use NEXTCLOUD_DEV.
 
 ```bash
 scripts/linux/build-appimage.sh                       # TEST build (staging update URL) in the upstream container
-scripts/linux/build-appimage.sh --clean --export      # wipe ~/heyvalue/build/35.0-linux first; export to <version>-test
+scripts/linux/build-appimage.sh --clean --export      # wipe ~/heyvalue/build/35.0-linux first; export to <version>-TEST
 scripts/linux/build-appimage.sh --release --update-url https://updates.heyvalue.com/cloud/ --build-number 1 --export
 ```
 

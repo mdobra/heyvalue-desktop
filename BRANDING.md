@@ -665,7 +665,8 @@ scripts/linux/build-appimage.sh --update-url https://updates.heyvalue.com/ --bui
   files so a kept build dir builds incrementally, then runs the upstream script in the container with
   `APPNAME=HeyCloud EXECUTABLE_NAME=heycloud BUILD_UPDATER=ON VERSION_SUFFIX= BUILDNR=<n>` and
   `-DAPPLICATION_UPDATE_URL=<url> -DNEXTCLOUD_DEV=OFF`.
-- Output in `<build dir>/out`: `HeyCloud-35.0.3.<n>-x86_64.AppImage`, `SHA256SUMS`, `BUILD-INFO.txt` (commit, image
+- Output in `<build dir>/out`: `HeyCloud-35.0.3.<n>-TEST-x86_64.AppImage` (TEST, default) or
+  `HeyCloud-35.0.3.<n>-x86_64.AppImage` (`--release`; never contains `-TEST`), `SHA256SUMS`, `BUILD-INFO.txt` (commit, image
   digest, tool URLs + hashes, update URL), `THIRD-PARTY-NOTICES.txt`, `appdir-files.txt` (AppDir inventory);
   build log in `<build dir>/logs/`.
 - **Pinned inputs** (in `scripts/linux/build-appimage.sh`; update together):
