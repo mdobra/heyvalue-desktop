@@ -1,11 +1,14 @@
 # HeyCloud desktop - Windows MSI installer (Stage D)
 #
 # Usage (from repo root, Craft environment is loaded automatically):
-#   powershell -File scripts\package.ps1 -Version 35.0
-#   powershell -File scripts\package.ps1 -Version 35.0 -VersionBuild 1                # TEST build, staging update URL
+#   powershell -File scripts\package.ps1 -Version 35.0 -VersionBuild 90               # TEST build 35.0.3.90, staging URL
 #   powershell -File scripts\package.ps1 -Version 35.0 -VersionBuild 2 -Release -UpdateUrl https://updates.heyvalue.com/cloud/
-#   powershell -File scripts\package.ps1 -Version 35.0 -SkipBuild                 # re-package the last Craft build
-#   powershell -File scripts\package.ps1 -Version 35.0 -CertThumbprint <sha1>     # also Authenticode-sign
+#   powershell -File scripts\package.ps1 -Version 35.0 -VersionBuild 91 -SkipBuild   # re-package the last Craft build
+#   powershell -File scripts\package.ps1 -Version 35.0 -VersionBuild 92 -CertThumbprint <sha1>   # also Authenticode-sign
+#
+# -VersionBuild is mandatory: TEST builds 90+ (35.0.3.90, .91, ...), RELEASE builds 1-89 (.2, .3, ...); a number that
+# already has a tag heycloud-<ver> / heycloud-<ver>-test is refused. An existing MSI or symbols folder of the same
+# version is never overwritten (every WiX run creates a new ProductCode, so a rebuild never has the same SHA-256).
 #
 # Pipeline (no NEXTCLOUD_DEV, nothing is merged into C:\CraftRoot):
 #   1. craft --configure/--make/--install nextcloud-client   (source = this worktree, -DBUILD_WIN_MSI=ON)
@@ -22,7 +25,7 @@
 #
 # Update URL (scripts\update-url.ps1): default = STAGING https://updates.heyvaluex.com/cloud/ -> a TEST build, never
 # distributed. -Release requires -UpdateUrl = exactly https://updates.heyvalue.com/cloud/ (fails on "heyvaluex"),
-# a clean committed tree, -VersionBuild > 0 and a full build (no -SkipBuild). After harvesting, the URL actually
+# a clean committed tree, -VersionBuild 1-89 and a full build (no -SkipBuild). After harvesting, the URL actually
 # compiled into heycloud*.exe/dll is read back and must equal -UpdateUrl; <out>\build-info.json records it.
 #
 # Requirements: Craft (C:\CraftRoot), WiX Toolset v3.14 (%WIX%), Inkscape on PATH (icons),
@@ -31,8 +34,8 @@
 param(
     [ValidateSet("35.0", "4.0", "3.17")]
     [string]$Version = "35.0",
-    # 4th part of the MSI ProductVersion / MIRALL_VERSION_BUILD (35.0.3.<n>). Raise it for every released build.
-    [int]$VersionBuild = 0,
+    # 4th part of the MSI ProductVersion / MIRALL_VERSION_BUILD (35.0.3.<n>), mandatory: TEST 90+, RELEASE 1-89.
+    [int]$VersionBuild = -1,
     # Update server baked into the client (default: staging). Production only together with -Release.
     [string]$UpdateUrl = "https://updates.heyvaluex.com/cloud/",
     [switch]$Release,
@@ -48,8 +51,9 @@ $ErrorActionPreference = "Stop"
 if ($Release) {
     if (-not $PSBoundParameters.ContainsKey("UpdateUrl")) { throw "-Release requires -UpdateUrl $HeyCloudProductionUpdateUrl" }
     if ($SkipBuild) { throw "-Release requires a full build (no -SkipBuild): the last Craft build may have another update URL or commit" }
-    if ($VersionBuild -le 0) { throw "-Release requires -VersionBuild > 0" }
 }
+if (-not $PSBoundParameters.ContainsKey("VersionBuild")) { throw "-VersionBuild is required (TEST builds $HeyCloudFirstTestBuild+, RELEASE builds 1-$($HeyCloudFirstTestBuild - 1))" }
+Assert-HeyCloudVersionBuild $VersionBuild $Release.IsPresent
 Assert-HeyCloudUpdateUrl $UpdateUrl $Release.IsPresent
 $buildKind = if ($Release) { "RELEASE" } else { "TEST" }
 Write-Host ">> $buildKind build, update URL $UpdateUrl" -ForegroundColor $(if ($Release) { "Green" } else { "Yellow" })
@@ -65,6 +69,15 @@ $craftBuild = Join-Path $CraftRoot "build\nextcloud-client"
 $archive = Join-Path $craftBuild "archive"
 
 if (-not (Test-Path "$src\CMakeLists.txt")) { throw "Source not found: $src" }
+
+# --- version number free? (before the long build) -------------------------------------------------
+$plannedVersion = "$(Get-HeyCloudSourceVersion $src).$VersionBuild"
+Assert-HeyCloudVersionUnused $src $plannedVersion
+# a new WiX run always gets a new ProductCode -> it can never reproduce an existing MSI byte for byte
+$existing = @(Get-ChildItem $out -ErrorAction SilentlyContinue | Where-Object { $_.Name -like "*-$plannedVersion-x64.msi" -or $_.Name -like "*-$plannedVersion-TEST-x64.msi" -or $_.Name -eq "symbols-$plannedVersion" -or $_.Name -eq "symbols-$plannedVersion-TEST" })
+if ($existing) { throw "Version $plannedVersion was already packaged ($($existing.Name -join ', ') in $out). Refusing to overwrite it - use the next build number." }
+Write-Host ">> Version $plannedVersion" -ForegroundColor Cyan
+
 if (-not $env:WIX -or -not (Test-Path (Join-Path $env:WIX "bin\candle.exe"))) { throw "WiX Toolset v3 not found (WIX='$env:WIX')" }
 
 function Invoke-Step([string]$name, [scriptblock]$block) {
@@ -139,6 +152,8 @@ Copy-Item $ico.FullName $harvest
 if (-not (Test-Path (Join-Path $harvest $appExe))) { throw "$appExe missing in harvest dir" }
 $verFull = Get-OemValue "VerFull"; $verMajor = Get-OemValue "VerMajor"; $verMinor = Get-OemValue "VerMinor"; $verRev = Get-OemValue "VerRevision"; $verBuild = Get-OemValue "VerBuild"
 $appVersion = "$verMajor.$verMinor.$verRev.$verBuild"
+# -SkipBuild re-packages the last Craft build: its compiled build number must be the one asked for
+if ($appVersion -ne $plannedVersion) { throw "The Craft build is version $appVersion, not $plannedVersion (-SkipBuild over a build with another -VersionBuild?)" }
 $releaseTag = if ($Release) { "heycloud-$appVersion" } else { "heycloud-$appVersion-test" }
 
 # --- update URL actually compiled into our binaries (catches -SkipBuild over a build with another URL) -----------
@@ -228,8 +243,9 @@ if (-not $msi) { throw "No MSI produced in $work" }
 # Renamed in msi-work too, so make-sign-kit.ps1 and the kit use the same name.
 $msiName = Get-HeyCloudArtifactName $msi.Name $Release.IsPresent
 if ($msiName -ne $msi.Name) { $msi = Rename-Item $msi.FullName $msiName -PassThru }
-Copy-Item $msi.FullName $out -Force
 $msiPath = Join-Path $out $msi.Name
+# hard guard (the early check covers the normal case): never replace an MSI with different content
+if (-not (Assert-HeyCloudNoOverwrite $msiPath $msi.FullName)) { Copy-Item $msi.FullName $out }
 
 if ($CertThumbprint) {
     Invoke-Step "Signing MSI" { & $signtool sign /sha1 $CertThumbprint /fd sha256 /tr $TimestampUrl /td sha256 /d $appName $msiPath }
@@ -237,7 +253,7 @@ if ($CertThumbprint) {
 
 # --- debug symbols, per release, outside the MSI ---------------------------------------------------
 $symbols = Join-Path $out ("symbols-$appVersion" + $(if ($Release) { "" } else { "-TEST" }))
-if (Test-Path $symbols) { Remove-Item $symbols -Recurse -Force }
+if (Test-Path $symbols) { throw "Refusing to overwrite $symbols" }
 robocopy (Join-Path $craftBuild "archive-dbg") $symbols /E /NFL /NDL /NJH /NJS /NP | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "robocopy symbols failed ($LASTEXITCODE)" }
 $global:LASTEXITCODE = 0

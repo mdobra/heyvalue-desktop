@@ -31,6 +31,32 @@ function Assert-HeyCloudArtifactName([string]$Name, [bool]$Release) {
     if (-not $Release -and -not $hasTest) { throw "TEST artifact must contain '-TEST': $Name" }
 }
 
+# Build numbers (4th version part, Mircea 2026-11-29): mandatory; TEST builds use 90 and up (35.0.3.90, .91, ...),
+# RELEASE builds 1-89 (.2, .3, ...). A number already used by a tag heycloud-<ver> or heycloud-<ver>-test is refused
+# (e.g. 35.0.3.1, the early test build), so a version is never built twice with different content.
+$HeyCloudFirstTestBuild = 90
+function Assert-HeyCloudVersionBuild([int]$Build, [bool]$Release) {
+    if ($Release -and ($Build -lt 1 -or $Build -ge $HeyCloudFirstTestBuild)) { throw "RELEASE build number must be 1-$($HeyCloudFirstTestBuild - 1) (got $Build)" }
+    if (-not $Release -and $Build -lt $HeyCloudFirstTestBuild) { throw "TEST build number must be $HeyCloudFirstTestBuild or higher (got $Build)" }
+}
+# MAJOR.MINOR.PATCH from <src>\VERSION.cmake
+function Get-HeyCloudSourceVersion([string]$Src) {
+    $v = Get-Content (Join-Path $Src "VERSION.cmake") -Raw
+    $p = foreach ($n in "MAJOR", "MINOR", "PATCH") { $m = [regex]::Match($v, "set\(\s*MIRALL_VERSION_$n\s+(\d+)\s*\)"); if (-not $m.Success) { throw "MIRALL_VERSION_$n not found in $Src\VERSION.cmake" }; $m.Groups[1].Value }
+    $p -join "."
+}
+function Assert-HeyCloudVersionUnused([string]$Src, [string]$FullVersion) {
+    $tags = @(git -C $Src tag -l "heycloud-$FullVersion" "heycloud-$FullVersion-test")
+    if ($tags.Count) { throw "Version $FullVersion is already used (tag $($tags -join ', ')) - pick the next build number" }
+}
+# Refuse to replace an existing artifact with different content. Returns $true if $Target exists with the same SHA-256.
+function Assert-HeyCloudNoOverwrite([string]$Target, [string]$NewFile) {
+    if (-not (Test-Path $Target)) { return $false }
+    $old = (Get-FileHash $Target -Algorithm SHA256).Hash; $new = (Get-FileHash $NewFile -Algorithm SHA256).Hash
+    if ($old -ne $new) { throw "Refusing to overwrite $Target (existing SHA-256 $($old.ToLower()), new $($new.ToLower())). Use the next build number; delete the old file by hand only if it was never handed out." }
+    $true
+}
+
 # Update URLs compiled into our binaries (<exeBase>*.exe/dll), read from the files themselves.
 # Returns objects { File, Urls[] }. Matches any https?://updates.<host>/... string (also updates.nextcloud.org).
 function Get-HeyCloudBakedUpdateUrls([string]$Dir, [string]$ExeBase) {

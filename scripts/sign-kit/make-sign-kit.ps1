@@ -8,6 +8,9 @@
 # https://updates.heyvalue.com/cloud/ (scripts\update-url.ps1).
 # Naming: test kit HeyCloud-<ver>-TEST-x64-sign-kit.zip -> signed HeyCloud-<ver>-TEST-x64.msi;
 #         release kit HeyCloud-<ver>-x64-sign-kit.zip -> HeyCloud-<ver>-x64.msi (never "-TEST").
+# Build number: test kits need a TEST build number (90+), release kits 1-89 (scripts\update-url.ps1).
+# An existing kit zip is never replaced by one with a different SHA-256 (the new kit is built aside and compared;
+# kit-info.json carries a creation time, so in practice an existing kit is never regenerated).
 #
 # Output: C:\heyvalue\build\<version>-package\sign-kit\HeyCloud-<ver>[-TEST]-x64-sign-kit.zip containing
 #   harvest\           the application files exactly as packaged (input for WiX)
@@ -57,8 +60,16 @@ else { $msiName = Get-HeyCloudArtifactName $msiBuilt.Name $false }
 $kitName = [IO.Path]::GetFileNameWithoutExtension($msiName) + "-sign-kit"
 Assert-HeyCloudArtifactName "$kitName.zip" $Release.IsPresent
 Write-Host ">> Signed MSI will be named $msiName" -ForegroundColor Cyan
-$stage = Join-Path $pkg "sign-kit\$kitName"
-if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
+$verBuild = [regex]::Match($oem, 'define VerBuild = "(\d+)"').Groups[1].Value
+if (-not $verBuild) { throw "VerBuild not found in $work\OEM.wxi" }
+Assert-HeyCloudVersionBuild ([int]$verBuild) $Release.IsPresent
+
+# build the kit aside; it replaces nothing unless an existing zip has the same SHA-256
+$zip = Join-Path $pkg "sign-kit\$kitName.zip"
+$finalStage = Join-Path $pkg "sign-kit\$kitName"
+$stage = Join-Path $pkg "sign-kit\.new-$kitName"
+$newZip = Join-Path $pkg "sign-kit\.new-$kitName.zip"
+foreach ($t in $stage, $newZip) { if (Test-Path $t) { Remove-Item $t -Recurse -Force } }
 New-Item -ItemType Directory -Force (Join-Path $stage "wix") | Out-Null
 
 Write-Host ">> Staging $stage" -ForegroundColor Cyan
@@ -82,10 +93,18 @@ $ownRegex = "^(" + [regex]::Escape($exeBase) + ".*\.(exe|dll)|NCContextMenu\.dll
     ownBinaries      = @(Get-ChildItem $harvest -File | Where-Object { $_.Name -match $ownRegex } | ForEach-Object Name) + "wix\NCMsiHelper64.dll"
 } | ConvertTo-Json | Set-Content (Join-Path $stage "kit-info.json") -Encoding UTF8
 
-$zip = Join-Path $pkg "sign-kit\$kitName.zip"
-if (Test-Path $zip) { Remove-Item $zip -Force }
 Write-Host ">> Zipping $zip" -ForegroundColor Cyan
-Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zip -CompressionLevel Optimal
+Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $newZip -CompressionLevel Optimal
+try { $same = Assert-HeyCloudNoOverwrite $zip $newZip }
+catch { Remove-Item $stage -Recurse -Force; Remove-Item $newZip -Force; throw }
+if ($same) {
+    Write-Host ">> Existing kit has the same SHA-256 - kept as is" -ForegroundColor Cyan
+    Remove-Item $stage -Recurse -Force; Remove-Item $newZip -Force
+} else {
+    if (Test-Path $finalStage) { Remove-Item $finalStage -Recurse -Force }   # unzipped leftover without a zip
+    Move-Item $stage $finalStage; Move-Item $newZip $zip
+}
+$stage = $finalStage
 $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
 "$hash  $(Split-Path $zip -Leaf)" | Set-Content "$zip.sha256" -Encoding ASCII   # kept OUTSIDE the zip on purpose
 Write-Host ">> Done: $zip ($([math]::Round((Get-Item $zip).Length / 1MB, 1)) MB), git $gitRev, $($kind.ToUpper()) kit, update URL $bakedUrl" -ForegroundColor Green
