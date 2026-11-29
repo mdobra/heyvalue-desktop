@@ -152,6 +152,7 @@ The branded client must install and run side by side with the official Nextcloud
 - Keep BRANDING.md current: what changed, where, old → new, and anything still TODO.
 - Small, logical commits on heyvalue/* branches. Commit messages start with `brand:`, `build:`, `compat:`, `docs:`,
   `lock:` (hard server-URL lock, D3) or `sidebyside:` (coexistence with the official client, D4).
+  On heyvalue/35.0-linux all commits are prefixed `linux:`.
 - Never push to `upstream`. Never force-push. Never rewrite heyvalue/* history. Ask before any `git push`.
 - Before saying a build works: actually run it, and report the exact command and the result.
 - Don't install software or change system settings; tell Mircea what is needed instead.
@@ -187,6 +188,39 @@ test MSIs on the dev PC.
 `-Version` is one of `35.0`, `4.0`, `3.17`. The script loads craftenv.ps1 itself if MSVC isn't loaded.
 Dev builds use `-DNEXTCLOUD_DEV=ON` (separate config dir, can run next to an installed client).
 Release/installer builds must NOT use NEXTCLOUD_DEV.
+
+---
+
+## Linux (branch heyvalue/35.0-linux, WSL2 Ubuntu 24.04 + Docker)
+
+- Branch `heyvalue/35.0-linux` was created from `heyvalue/35.0`. Windows work continues separately on heyvalue/35.0:
+  on the Linux branch **do not touch Windows-only files** (`admin/win/`, `scripts/*.ps1`, `scripts/sign-kit/`,
+  `scripts/sandbox/`) and never push heyvalue/35.0 from here. Shared files (NEXTCLOUD.cmake, theme/, BRANDING.md)
+  may change, but keep Windows behaviour identical (guard Linux-only settings with `if(LINUX)` / `#ifdef Q_OS_LINUX`).
+- Source: `~/heyvalue/heyvalue-desktop`. Build dir: `~/heyvalue/build/35.0-linux` (never inside the source tree).
+- Output: **AppImage only** for now. Flatpak and .deb come later — don't start them.
+- Build = upstream's own AppImage pipeline: the container image and `admin/linux/build-appimage.sh` used by
+  `.github/workflows/linux-appimage.yml` (35.0.3: `ghcr.io/nextcloud/continuous-integration-client-appimage-qt6:client-appimage-el9-6.11.2-5`),
+  driven by our one-command wrapper `scripts/linux/build-appimage.sh`. Adapt for branding via env/CMake options;
+  patch the upstream script only where unavoidable (small, documented in BRANDING.md).
+- Same brand values as Windows: server lock (`APPLICATION_SERVER_URL_ENFORCE`, D3 lock patch), Sign up/Self-host
+  hidden, `APPLICATION_UPDATE_URL` as a build-time setting (wrapper option `--update-url`, default
+  https://updates.heyvaluex.com/), plain version `35.0.3` (no suffix).
+- Linux identity (must not collide with the official Nextcloud client):
+  application ID / .desktop file / hicolor icon name `com.heyvalue.cloud.desktopclient`, icons generated from
+  `branding/*.svg`, autostart entry `~/.config/autostart/<id>.desktop`, file-manager integration names
+  (Nautilus/Nemo/Caja python extensions, Dolphin plugins), socket dir, D-Bus names, keychain service name.
+  URL scheme stays `nc` (decided).
+- Legacy HeyValueCloud never existed on Linux: no migration needed, and importing accounts from the official
+  Nextcloud client must stay disabled.
+- Run the AppImage under WSLg (GUI works on Windows 11). Tray icon and file-manager integration can't be judged in
+  WSLg — they need a real Linux desktop VM (open item).
+
+```bash
+scripts/linux/build-appimage.sh                       # build HeyCloud AppImage in the upstream container
+scripts/linux/build-appimage.sh --clean               # wipe ~/heyvalue/build/35.0-linux first
+scripts/linux/build-appimage.sh --update-url https://updates.heyvalue.com/
+```
 
 ---
 
@@ -227,6 +261,20 @@ Also in Stage D:
 **Stage E — port to 4.0, then 3.17.** In that version's worktree: Stage A first, then cherry-pick the
 `brand:` commits from heyvalue/35.0, fix conflicts, `compat:` fixes if needed, then Stage C checks and Stage D.
 Same GUIDs everywhere.
+
+**Stage L — Linux AppImage (35.0, branch heyvalue/35.0-linux).** See "Linux" above.
+1. Write `scripts/linux/build-appimage.sh` (one command: pulls the upstream CI image, runs
+   `admin/linux/build-appimage.sh` inside it with HeyCloud settings, output to `~/heyvalue/build/35.0-linux`).
+2. Linux branding: application ID `com.heyvalue.cloud.desktopclient`, .desktop file, hicolor icons from
+   branding/*.svg, autostart entry, Nautilus/Dolphin/Caja/Nemo integration names, keychain service name, D-Bus names —
+   none may collide with the official Nextcloud client. URL scheme stays `nc`. Import from official Nextcloud disabled.
+3. Updater: find out how the Linux/AppImage updater works (request, response, what the user sees) and **report
+   before changing anything there**.
+4. Test in WSLg: window opens, wizard locked to https://cloud.heyvalue.com (no Sign up / Self-host / Nextcloud text),
+   About dialog, translations. Report exact commands and results.
+   Open (needs a real Linux desktop VM): tray icon, Nautilus/Dolphin/Caja/Nemo integration, autostart at login,
+   side by side with the official Nextcloud AppImage.
+5. Record everything in BRANDING.md (new "Linux" section). Commits prefixed `linux:`. Ask before any push.
 
 ---
 
