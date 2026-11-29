@@ -210,19 +210,16 @@ Full details and server-side contract: **docs/update-server.md**. Summary:
   `HeyCloud-<ver>-TEST-x86_64.AppImage`; release: `HeyCloud-<ver>-x64.msi` etc. `Get-HeyCloudArtifactName` /
   `Assert-HeyCloudArtifactName` (scripts/update-url.ps1) are used by package.ps1 (renames the WiX output),
   make-sign-kit.ps1 (test kits from older builds get the `-TEST` MSI name in kit-info.json; `-Release` refuses a
-  `-TEST` name) and sign-and-build.ps1 (refuses a kit whose kind and MSI name disagree). Linux: scripts/build-appimage.sh
-  (`--release`, same URL and naming rules) wraps upstream admin/linux/build-appimage.sh, which got one hook line
-  (`${EXTRA_CMAKE_ARGS}`, empty by default = upstream behaviour). The AppImage build itself has **not been run**
-  (needs the upstream Linux container); only its guards were tested with `--dry-run`.
-- **Build numbers (Mircea, 2026-11-29):** `-VersionBuild` / `--version-build` is mandatory; TEST builds 90+
+  `-TEST` name) and sign-and-build.ps1 (refuses a kit whose kind and MSI name disagree). The Linux AppImage
+  follows the same rule; it is built on branch heyvalue/35.0-linux (WSL, scripts/linux/build-appimage.sh).
+- **Build numbers (Mircea, 2026-11-29):** `-VersionBuild` is mandatory; TEST builds 90+
   (35.0.3.90, .91, …), RELEASE builds 1-89 (.2, .3, …). `Assert-HeyCloudVersionBuild` / `Assert-HeyCloudVersionUnused`
   (scripts/update-url.ps1) also refuse a version that already has a `heycloud-<ver>` / `heycloud-<ver>-test` tag
   (so 35.0.3.1 can't be reused). No overwrite: package.ps1 stops before building if an MSI or symbols folder of that
   version exists (a WiX run always gets a new ProductCode, so it can't be identical) and `Assert-HeyCloudNoOverwrite`
   refuses to replace an MSI with a different SHA-256; make-sign-kit.ps1 builds the kit aside and keeps the existing
-  zip unless the SHA-256 is identical; scripts/build-appimage.sh does the same for the AppImage. make-sign-kit.ps1
-  requires a TEST build number for test kits, so the 35.0.3.1 build can't get another kit — its existing kit
-  (`HeyCloud-35.0.3.1-x64-TEST-sign-kit.zip`, SHA-256 1d54f8b0…) stays valid for the signing rehearsal. — also written into their
+  zip unless the SHA-256 is identical. make-sign-kit.ps1 requires a TEST build number for test kits.
+- Test builds use the tag `heycloud-<ver>-test` (local only, never pushed) — also written into their
   THIRD-PARTY-NOTICES.txt source line.
 
 ### 4.2 Runtime override of the update URL: none in release builds

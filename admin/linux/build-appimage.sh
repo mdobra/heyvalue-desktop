@@ -46,7 +46,6 @@ cmake \
     -DMIRALL_VERSION_BUILD=$BUILDNR \
     -DMIRALL_VERSION_SUFFIX="$VERSION_SUFFIX" \
     -DCMAKE_UNITY_BUILD=ON \
-    ${EXTRA_CMAKE_ARGS} \
     ${DESKTOP_CLIENT_ROOT}
 cmake --build . --target all
 DESTDIR=/app cmake --install .

@@ -83,10 +83,12 @@ Update URL STAGING          = https://updates.heyvaluex.com/cloud/   (default fo
   tag `heycloud-<ver>-test`, never pushed, never distributed). make-sign-kit.ps1 prints the baked URL and refuses
   `-Release` for a staging build.
 - **Artifact naming (enforced):** TEST artifacts have `-TEST` right before the architecture, RELEASE artifacts never
-  contain `-TEST`: `HeyCloud-35.0.3.1-TEST-x64.msi`, `HeyCloud-35.0.3.1-TEST-x64-sign-kit.zip`,
-  `HeyCloud-35.0.3.0-TEST-x86_64.AppImage` vs. `HeyCloud-35.0.3.2-x64.msi`. Rule in scripts/update-url.ps1
+  contain `-TEST`: `HeyCloud-35.0.3.90-TEST-x64.msi`, `HeyCloud-35.0.3.90-TEST-x64-sign-kit.zip`,
+  `HeyCloud-35.0.3.90-TEST-x86_64.AppImage` vs. `HeyCloud-35.0.3.2-x64.msi`. Rule in scripts/update-url.ps1
   (`Get-HeyCloudArtifactName`), applied by package.ps1 / make-sign-kit.ps1 (`-Release`), checked again by
-  sign-and-build.ps1, and by scripts/build-appimage.sh (`--release`, same URL rules; Linux, never run yet).
+  sign-and-build.ps1. Linux follows the same rules on its own branch (see "Linux" below).
+- **Linux builds are done in WSL on heyvalue/35.0-linux. On heyvalue/35.0 never edit admin/linux/* or Linux build
+  scripts.** (The AppImage script is scripts/linux/build-appimage.sh on that branch.)
 - Release builds have **no runtime override** for the update URL (env `OCC_UPDATE_URL` works only in NEXTCLOUD_DEV
   builds). To test against staging, build a TEST build (default URL); see BRANDING.md §4.
 - In Stage B, document in BRANDING.md exactly how the updater works in each version:
@@ -196,12 +198,12 @@ powershell -File scripts\package.ps1 -Version 35.0 -VersionBuild 92 -CertThumbpr
 powershell -File scripts\sign-kit\make-sign-kit.ps1 -Version 35.0   # TEST kit for the remote signer (token abroad)
 ```
 
-**Build numbers (enforced, Mircea 2026-11-29):** `-VersionBuild` / `--version-build` is mandatory. TEST builds use
-**90 and up** (35.0.3.90, .91, …), RELEASE builds **1–89** (.2, .3, …; .1 is taken by the early test build, tag
-`heycloud-35.0.3.1-test`). A version that already has a `heycloud-<ver>` or `heycloud-<ver>-test` tag is refused.
+**Build numbers (enforced, Mircea 2026-11-29):** `-VersionBuild` is mandatory. TEST builds use
+**90 and up** (35.0.3.90, .91, …), RELEASE builds **1–89** (.2, .3, …; .1 is taken by the retired early test build,
+tag `heycloud-35.0.3.1-test`). A version that already has a `heycloud-<ver>` or `heycloud-<ver>-test` tag is refused.
 package.ps1 refuses a version whose MSI or symbols folder already exists in `<version>-package` (each WiX run
 creates a new ProductCode, so a rebuild is never byte-identical), and never replaces an MSI with a different SHA-256.
-make-sign-kit.ps1 and scripts/build-appimage.sh never replace an existing kit zip / AppImage with a different SHA-256.
+make-sign-kit.ps1 never replaces an existing kit zip with a different SHA-256.
 So every rebuild gets the next number.
 
 ### Release checklist (first release: 35.0.3.2 — not built yet)
@@ -225,7 +227,7 @@ So every rebuild gets the next number.
 9. Push the tag (ask Mircea first): `git push origin heycloud-35.0.3.2`. Never push `*-test` tags.
 
 Output: `C:\heyvalue\build\<version>-package\HeyCloud-<ver>-TEST-x64.msi` (TEST) or `HeyCloud-<ver>-x64.msi` (`-Release`).
-Linux (inside the upstream AppImage container, see the script header): `bash scripts/build-appimage.sh [--release --version-build N --update-url https://updates.heyvalue.com/cloud/] [--dry-run]`.
+Linux: built in WSL on branch heyvalue/35.0-linux (scripts/linux/build-appimage.sh there), not on this branch.
 Install tests only in Windows Sandbox:
 double-click `scripts\sandbox\heycloud-test.wsb` (results in `<version>-package\sandbox-results`). Never install
 test MSIs on the dev PC.
