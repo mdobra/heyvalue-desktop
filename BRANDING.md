@@ -700,3 +700,20 @@ tag `heycloud-35.0.3.1-test` (never pushed) — irrelevant because the build is 
 | Checks on the dev PC | dependency gate passed; all 170 DLLs load from the payload; `msiexec /a` extract started with PATH = System32 only and language=de: German wizard, locked to cloud.heyvalue.com, Qt catalog loaded |
 | Sign kit (TEST, for the signing rehearsal) | `C:\heyvalue\build\35.0-package\sign-kit\HeyCloud-35.0.3.1-x64-TEST-sign-kit.zip`, 62.6 MB, SHA-256 `1d54f8b0b49b3a166d73acabb92b944b66d01e6f373c037e44391c07342f2d84` (regenerated 2026-11-29 with the make-sign-kit.ps1 from commit 016f72d005: kind=test, update URL https://updates.heyvaluex.com/; dry run from the unzipped kit reproduces the same MSI). The earlier kit `HeyCloud-35.0.3.1-x64-sign-kit.zip` (SHA-256 c0e88b48…) was deleted, do not use it. |
 | Still to do | Sandbox run (`heycloud-test.wsb`, phases auto + manual-checks), real signing via the kit, feed switch checklist |
+
+## 14. TEST build 35.0.3.90 (2026-11-29) — not for distribution
+
+Used for the real test over 3.4.2 (Sandbox), the signing rehearsal with the colleague and the staging update test.
+
+| Item | Value |
+|---|---|
+| Source commit | `30e9f9fee9f4bc4b94f7151b2d61384fbd625714` (clean tree), local tag `heycloud-35.0.3.90-test` (never pushed) |
+| Command | `powershell -File scripts\package.ps1 -Version 35.0 -VersionBuild 90` → exit 0 |
+| MSI | `C:\heyvalue\build\35.0-package\HeyCloud-35.0.3.90-TEST-x64.msi`, 63.2 MB (66,297,856 bytes), NotSigned |
+| Identity | HeyCloud / HeyValue, ProductVersion 35.0.3.90, UpgradeCode {428A71CC-B73A-49B6-AA18-4CE3B296E0EE}, ProductCode {D7D1E4CA-1332-40ED-9B80-52B71BEE54A6}, description "HeyCloud 35.0.3 (Git revision 30e9f9f)" |
+| Installer languages | x64;1033,1031,1036,1040,3082 |
+| Installed | 1938 files, 168.1 MB; no .pdb; qt.conf; 91 translation files; THIRD-PARTY-NOTICES.txt (tag heycloud-35.0.3.90-test + commit) |
+| Update URL | `https://updates.heyvaluex.com/cloud/` (staging) — the only update URL in heycloud.exe, heycloudcmd.exe, heycloudsync.dll; build-info.json `release: false` |
+| `heycloudcmd --version` | "HeyCloud version 35.0.3 (build 90) Git revision 30e9f9fee9f4…" |
+| Symbols | `C:\heyvalue\build\35.0-package\symbols-35.0.3.90-TEST\` (11 files) |
+| Sign kit | `C:\heyvalue\build\35.0-package\sign-kit\HeyCloud-35.0.3.90-TEST-x64-sign-kit.zip`, 62.6 MB, SHA-256 `9c61cc36ef41b6b2bdda2c23b6c98e16959179d7edd1fd6495fda0c4d289a346`; kind=test; signer's MSI = `HeyCloud-35.0.3.90-TEST-x64.msi`. Dry run from the unzipped kit reproduces the MSI (same size). Re-running make-sign-kit.ps1 refuses to overwrite it (tested). |
