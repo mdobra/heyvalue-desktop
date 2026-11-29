@@ -677,6 +677,8 @@ and qt.conf, no third-party notices; official installer UI also in de/fr/it/es).
 - Size / packaging decisions 1-6 (Mircea, 2026-11-28): Qt translations + qt.conf, exclude list (scripts/package-exclude.txt) with a dependency gate, release link flags (scripts/release-flags.cmake) + per-release symbols, installer languages de/fr/it/es (no ro-RO for now), THIRD-PARTY-NOTICES.txt (scripts/third-party/). Details and implementation: docs/size-comparison-35.0.3.md.
 ## 13. TEST build 35.0.3.1 (2026-11-28) — not for distribution
 
+**RETIRED (Mircea, 2026-11-29):** 35.0.3.1 is no longer used — its sign kit is not sent. The real test over 3.4.2, the signing rehearsal and the staging update test use the TEST build **35.0.3.90** (§14). The record below is kept for history.
+
 **35.0.3.1 is a TEST build** (decided 2026-11-29): update URL `https://updates.heyvaluex.com/` (staging root), built
 before the `-Release` switch existed. It will be installed over 3.4.2 in the Sandbox and signed by the colleague as a
 **rehearsal of the signing process only** — the signed MSI must not be distributed or published in any feed.
