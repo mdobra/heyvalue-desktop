@@ -5,7 +5,7 @@ Nextcloud client.
 
 | Machine | Arch | Purpose |
 |---|---|---|
-| **INTEL** — old Intel Mac, freshly reinstalled | x86_64 native | x86_64 slice; the realistic legacy-user upgrade (3.4.2 ran natively there) |
+| **INTEL** — old Intel Mac, freshly reinstalled, **macOS 15.8.1 Sequoia** | x86_64 native | x86_64 slice; the realistic legacy-user upgrade (3.4.2 ran natively there) |
 | **VM** — macOS VM on the Mac mini (UTM or Tart) | arm64 | arm64 slice; Rosetta check of the x86_64 slice; fast resets via snapshots |
 
 Record for every run: date, machine, macOS version (`sw_vers`), artifact name + SHA-256, result per step
@@ -21,12 +21,19 @@ subfolder, one file > 10 MB, one file with non-ASCII name). Never use a producti
 Minimum macOS for HeyCloud 35.0.3 is **13.0 Ventura** (`LSMinimumSystemVersion` 13.0 = Craft
 `MacDeploymentTarget` 13.0; the FinderSync broker also needs SMAppService, macOS 13+).
 
-- [ ] INTEL: reinstall **macOS 13 Ventura** if the hardware allows (oldest supported = most useful, the VM covers
-      the newest). Ventura runs on Intel Macs from 2017/2018 (MacBook Pro 2017+, iMac 2017+, Mac mini 2018+).
-      If the Mac only gets 13 via an older installer, that's fine; if it can't run 13 at all, it can't test HeyCloud 35.
-      Note the exact version (`sw_vers`).
-- [ ] VM: macOS 26 (same major as the build Mac) in UTM or Tart on the Mac mini; install Rosetta inside the VM
-      (`softwareupdate --install-rosetta` — you run it, it's an admin action). Optional second VM with macOS 13 later.
+Test matrix (decided 2026-12-02):
+
+| Machine | Arch | macOS |
+|---|---|---|
+| INTEL | x86_64 (native) | 15.8.1 Sequoia |
+| VM on the Mac mini | arm64 (+ x86_64 slice via Rosetta) | 26 (same major as the build Mac) |
+| optional, later: VM | arm64 | 13 Ventura and/or 14 Sonoma (minimum supported versions) |
+
+- [ ] INTEL: macOS 15.8.1 Sequoia, freshly reinstalled. Record `sw_vers` in every test report.
+- [ ] VM: macOS 26 in UTM or Tart on the Mac mini; install Rosetta inside the VM
+      (`softwareupdate --install-rosetta` — you run it, it's an admin action).
+- [ ] Later, optional: a second VM with macOS 13 Ventura and/or 14 Sonoma for the minimum-version check
+      (§1 smoke test + §3 clean install are enough there).
 - [ ] Both: create a local admin user `tester`; Automatic updates off; Time Machine off.
 - [ ] Both: snapshot / note **S0 = clean OS**. (INTEL: if no snapshots, keep a bootable backup or accept reinstall.)
 
