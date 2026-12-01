@@ -326,13 +326,16 @@ scripts/linux/build-appimage.sh --release --update-url https://updates.heyvalue.
 
 | Version | Branch              | Source (worktree)                     | Build root                          |
 |---------|---------------------|---------------------------------------|-------------------------------------|
-| 35.0.3  | heyvalue/35.0-macos | ~/heyvalue/heyvalue-desktop           | ~/heyvalue/build/35.0-macos         |
-| 4.0.10  | heyvalue/4.0-macos  | ~/heyvalue/desktop-4.0-macos (later)  | ~/heyvalue/build/4.0-macos          |
-| 3.17.5  | heyvalue/3.17-macos | ~/heyvalue/desktop-3.17-macos (later) | ~/heyvalue/build/3.17-macos         |
+| 35.0.3  | heyvalue/35.0-macos | ~/heyvalue/heyvalue-desktop           | /Volumes/DATA/heyvalue-build/35.0-macos |
+| 4.0.10  | heyvalue/4.0-macos  | ~/heyvalue/desktop-4.0-macos (later)  | /Volumes/DATA/heyvalue-build/4.0-macos  |
+| 3.17.5  | heyvalue/3.17-macos | ~/heyvalue/desktop-3.17-macos (later) | /Volumes/DATA/heyvalue-build/3.17-macos |
 
 Inside a build root: `craft-arm64/`, `craft-x86_64/` (one Craft root per architecture), `universal/` (merged .app),
 `package/` (pkg, receipts, notarization logs), `out/<version>[-TEST]/` (final artifacts). Never inside the source tree,
 never shared between versions. The old `~/CraftRoot` (KDE-only blueprints, unpinned) is not used.
+All macOS build output lives on the external SSD **/Volumes/DATA** (APFS, ownership enabled, dedicated to builds);
+the internal disk is nearly full. Builds run with a watchdog that stops them below 20 GB free on DATA.
+Stage MA baseline source: detached worktree `~/heyvalue/desktop-35.0-baseline` (tag v35.0.3).
 
 ### Build (upstream tooling)
 

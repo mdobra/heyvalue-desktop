@@ -27,7 +27,7 @@ subfolder, one file > 10 MB, one file with non-ASCII name). Never use a producti
 
 ## 1. Stage MA — unbranded baseline smoke test (unsigned app, not a pkg)
 
-Artifact: `NextcloudDev.app` (arm64, x86_64 and universal) from `~/heyvalue/build/35.0-macos/…`.
+Artifact: `NextcloudDev.app` (arm64, x86_64 and universal) from `/Volumes/DATA/heyvalue-build/35.0-macos/baseline-*/product/`.
 
 - [ ] Copy the .app to `~/Applications` on the test machine (not /Applications; no installer).
 - [ ] Remove quarantine: `xattr -dr com.apple.quarantine ~/Applications/NextcloudDev.app` (unsigned build).
