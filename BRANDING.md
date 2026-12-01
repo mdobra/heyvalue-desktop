@@ -668,11 +668,17 @@ and qt.conf, no third-party notices; official installer UI also in de/fr/it/es).
     (new ProductCode) → signs the MSI → refuses to finish unless every signature is Valid → returns `out\` (MSI,
     SHA256SUMS.txt, sign-log.txt). Tested here without a certificate: `-DryRun` builds an MSI identical in identity and
     file count (2065) to package.ps1's; `-SignCommand` passes quoted paths and the safety check stops on unsigned files.
-    Every signature is timestamped (default http://timestamp.sectigo.com, `-TimestampUrl`); the final check rejects
+    Every signature is timestamped (default http://timestamp.digicert.com, alternative http://time.certum.pl via `-TimestampUrl`); the final check rejects
     unsigned or untimestamped files. `make-sign-kit.ps1` prints the zip's SHA-256 (also `<zip>.sha256` next to the zip)
     — send it to the signer separately (phone/Signal); the README makes them check it before unzipping, and the script
-    lists the files to sign and asks for `YES`. README covers SafeNet "Enable single logon" (PIN once).
-    Not yet tested with a real token/cloud signer.
+    lists the files to sign and asks for `YES`. Certificate: Certum EV (Hey Value Tech SRL, thumbprint
+    4BFC5940B0E0411A63FD7F384D8971212E72CE06, valid until 2028-09-29; card or SimplySign). Before `YES`, sign-and-build.ps1
+    looks up `-CertThumbprint` in `Cert:\CurrentUser\My` (also required with `-SignCommand`), shows Subject/Issuer/
+    Thumbprint/NotAfter and stops if it is missing, expired/not yet valid, not code signing, or — RELEASE kits — the
+    Subject lacks "Hey Value Tech SRL" or the EV policy 2.23.140.1.3 is missing (no skip option; the known thumbprint is
+    shown as information only). Step 4 also requires every signature to come from that certificate.
+    Tested 2026-12-01 with `-DryRun -CertThumbprint` (public certificates imported temporarily): the expired Sectigo
+    certificate (legacy 3.4.2) is rejected; the Certum certificate passes. Not yet tested with real signing.
 - Wordmark installer images.
 - Size / packaging decisions 1-6 (Mircea, 2026-11-28): Qt translations + qt.conf, exclude list (scripts/package-exclude.txt) with a dependency gate, release link flags (scripts/release-flags.cmake) + per-release symbols, installer languages de/fr/it/es (no ro-RO for now), THIRD-PARTY-NOTICES.txt (scripts/third-party/). Details and implementation: docs/size-comparison-35.0.3.md.
 ## 13. TEST build 35.0.3.1 (2026-11-28) — not for distribution
