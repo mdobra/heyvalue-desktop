@@ -5,6 +5,6 @@
 	<key>Move</key>
 	<array>
 		<string>${Library}/Preferences/@APPLICATION_NAME@</string>
-	</array>
+@CONTAINER_MIGRATION_LEGACY_ENTRY@	</array>
 </dict>
 </plist>

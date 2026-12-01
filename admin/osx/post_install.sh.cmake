@@ -14,7 +14,7 @@
 # failed registration is recognisable from installer logs users provide.
 APPEX="/Applications/@APPLICATION_NAME@.app/Contents/PlugIns/FinderSyncExt.appex/"
 EXT_ID="@APPLICATION_REV_DOMAIN@.FinderSyncExt"
-LOG_PREFIX="Nextcloud FinderSync:"
+LOG_PREFIX="@APPLICATION_NAME@ FinderSync:"
 
 CONSOLE_USER=$(stat -f%Su /dev/console 2>/dev/null)
 CONSOLE_UID=$(id -u "$CONSOLE_USER" 2>/dev/null)
@@ -73,5 +73,16 @@ dscl . -list /Users NFSHomeDirectory 2>/dev/null | awk '{print $2}' | while read
         rm "$LAUNCH_AGENT_PLIST"
     fi
 done
+
+# HeyCloud: after replacing the legacy product (pre_install.sh), start @APPLICATION_NAME@ for the console user so
+# syncing continues without a manual start; its first launch migrates the legacy account.
+if [ -n "$INSTALLER_TEMP" ] && [ -f "$INSTALLER_TEMP/legacy-removed" ]; then
+    CONSOLE_USER=$(stat -f%Su /dev/console 2>/dev/null)
+    CONSOLE_UID=$(id -u "$CONSOLE_USER" 2>/dev/null)
+    if [ -n "$CONSOLE_USER" ] && [ "$CONSOLE_USER" != "root" ] && [ -n "$CONSOLE_UID" ] && [ "$CONSOLE_UID" -ne 0 ]; then
+        launchctl asuser "$CONSOLE_UID" sudo -u "$CONSOLE_USER" open -a "/Applications/@APPLICATION_NAME@.app" \
+            && echo "@APPLICATION_NAME@ legacy: started /Applications/@APPLICATION_NAME@.app for $CONSOLE_USER"
+    fi
+fi
 
 exit 0

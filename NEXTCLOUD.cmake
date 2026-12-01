@@ -27,6 +27,12 @@ set( APPLICATION_HELP_URL   "https://help.heyvalue.com/cloud/" CACHE STRING "URL
 # entries stored under the legacy app name) instead of the official Nextcloud client's configuration.
 set( APPLICATION_LEGACY_NAME        "HeyValueCloud" )
 set( APPLICATION_LEGACY_CONFIG_NAME "heyvaluecloud" )
+if(APPLE)
+    # macOS bundle ID and pkg identifier of HeyValueCloud 3.4.2: the HeyCloud pkg quits and removes it
+    # (admin/osx/pre_install.sh), container-migration.plist moves ~/Library/Preferences/HeyValueCloud into HeyCloud's
+    # sandbox container, and the account migration above imports it from there.
+    set( APPLICATION_LEGACY_REV_DOMAIN "com.heyvaluecloud.desktopclient" )
+endif()
 
 # HeyCloud releases carry a plain version ("35.0.3", no "daily"). NEXTCLOUD.cmake is read before VERSION.cmake.
 if(NOT DEFINED MIRALL_VERSION_SUFFIX)

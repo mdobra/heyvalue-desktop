@@ -47,6 +47,13 @@ else()
 endif()
 
 # Sandbox migration description
+# HeyCloud: also move the legacy product's config folder (decision D1); only when a legacy name is set, an empty
+# name would move the whole ~/Library/Preferences.
+if(APPLICATION_LEGACY_NAME)
+    set(CONTAINER_MIGRATION_LEGACY_ENTRY "\t\t<string>\${Library}/Preferences/${APPLICATION_LEGACY_NAME}</string>\n")
+else()
+    set(CONTAINER_MIGRATION_LEGACY_ENTRY "")
+endif()
 configure_file(container-migration.plist.cmake ${CMAKE_CURRENT_BINARY_DIR}/container-migration.plist @ONLY)
 install(FILES ${CMAKE_BINARY_DIR}/admin/osx/container-migration.plist
         DESTINATION ${OWNCLOUD_OSX_BUNDLE}/Contents/Resources)
