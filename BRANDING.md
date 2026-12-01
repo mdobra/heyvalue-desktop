@@ -996,5 +996,34 @@ Deviations / notes for Stage MD:
 - CFBundleVersion is `35.0.3.0`: TEST/RELEASE builds must set the build number (35.0.3.N) — it is also the
   appcast's `sparkle:version`.
 
-Open: x86_64 build (needs python.org Python 3.12 universal2), make_universal.py, Stage MD (signing blocked until the
-Konibit Account Holder accepts the PLA), installer texts in macosx.pkgproj, VM/Intel tests.
+x86_64 builds (same helper, `arch -x86_64`, python.org Python 3.12.10 universal2 by absolute path, only on the build
+process's PATH; the default `python3` stays Homebrew 3.15):
+
+| Build | Source | Result | Build root |
+|---|---|---|---|
+| baseline-x86_64 | v35.0.3 (809fadb791) | exit 0, 22:14–22:30 (Rosetta, ~2× arm64) | 4.3 GB |
+| branded-x86_64 | heyvalue/35.0-macos 716096f5c9 (= 1e81612a7a + docs) | exit 0, 22:30–22:52 | 4.5 GB |
+
+Universal merge (`admin/osx/make_universal.py <x86_64.app> <arm64.app> <out>`, then: every Mach-O checked with
+`lipo -archs`, ad-hoc re-sign inside-out for the test copies, `codesign --verify --deep --strict`, zip):
+
+| Universal app | Size | Mach-O | Zip (SHA-256) |
+|---|---|---|---|
+| universal/baseline/NextcloudDev.app | 329 MB | 145, all x86_64+arm64 | NextcloudDev-35.0.3-baseline-universal.zip, 129 MB, 38a36a6d…84e6c7 |
+| universal/branded/HeyCloudDev.app | 329 MB | 145, all x86_64+arm64 | HeyCloudDev-35.0.3-branded-universal.zip, 128 MB, 6a2441ba…d85dea |
+
+Total on /Volumes/DATA: 19 GB for 4 build roots + universal; 446 GB free.
+
+More notes for Stage MD:
+- make_universal.py only *prints* "Could not merge" and continues. The 5 Sparkle.framework binaries (Autoupdate,
+  Sparkle, Updater, Downloader.xpc, Installer.xpc) always "fail" because the Sparkle release is already universal
+  (`lipo: same architectures`); the copied arm64-build file is correct. Any other failure must stop the build:
+  check every Mach-O with `lipo -archs` afterwards.
+- After the merge the main binary has 4 absolute LC_RPATHs (2 per architecture build root) + `@loader_path/../Frameworks`;
+  remove the absolute ones before signing.
+- lipo invalidates the bundle seal: sign after merging (inside-out), never before.
+- xcodebuild (FinderSync targets) writes ~500 MB per source tree to `~/Library/Developer/Xcode/DerivedData`
+  (`NextcloudIntegration-*`) on the internal disk; upstream CMake passes no `-derivedDataPath`.
+
+Open: Stage MD (signing blocked until the Konibit Account Holder accepts the PLA), installer texts in macosx.pkgproj,
+build number in CFBundleVersion, VM/Intel tests (checklist §1 with the universal zips).
