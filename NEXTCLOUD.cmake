@@ -101,7 +101,15 @@ set( WIZARD_HIDE_SIGNUP_BUTTON ON )
 set( WIZARD_HIDE_SELF_HOST_BUTTON ON )
 set( APPLICATION_REV_DOMAIN "com.heyvalue.cloud.desktopclient" )
 set( APPLICATION_REV_DOMAIN_DBUS "desktopclient.cloud.heyvalue.com" )
-set( DEVELOPMENT_TEAM "" CACHE STRING "Apple Development Team ID" )
+if(APPLE)
+    # Konibit Technologies SRL (HeyValue). Prefix of the app group and of the FinderSync broker bundle ID.
+    set( DEVELOPMENT_TEAM "55XVMNHV6T" CACHE STRING "Apple Development Team ID" )
+    # Sparkle EdDSA public key (base64) of HeyCloud's own key pair; the private key never enters the repo.
+    # Empty = Sparkle rejects every update (safe default). Release packaging requires it.
+    set( SPARKLE_PUBLIC_ED_KEY "" CACHE STRING "Sparkle EdDSA public key (SUPublicEDKey)" )
+else()
+    set( DEVELOPMENT_TEAM "" CACHE STRING "Apple Development Team ID" )
+endif()
 set( APPLICATION_VIRTUALFILE_SUFFIX "heycloud" CACHE STRING "Virtual file suffix (not including the .)")
 set( APPLICATION_OCSP_STAPLING_ENABLED OFF )
 set( APPLICATION_FORBID_BAD_SSL OFF )
