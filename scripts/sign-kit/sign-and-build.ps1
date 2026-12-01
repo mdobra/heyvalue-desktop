@@ -1,10 +1,12 @@
 # HeyCloud sign kit - runs on the SIGNING PC (where the code-signing token is).
 #
 #   powershell -ExecutionPolicy Bypass -File sign-and-build.ps1 -CertThumbprint <sha1 of the code-signing cert>
-#   powershell -ExecutionPolicy Bypass -File sign-and-build.ps1 -SignCommand '<your signing command with {file} and {timestamp}>'
+#   powershell -ExecutionPolicy Bypass -File sign-and-build.ps1 -CertThumbprint <sha1> -SignCommand '<your signing command with {file} and {timestamp}>'
 #   powershell -ExecutionPolicy Bypass -File sign-and-build.ps1 -DryRun      # no signing: test that WiX links
+#   powershell -ExecutionPolicy Bypass -File sign-and-build.ps1 -DryRun -CertThumbprint <sha1>   # + test the certificate checks
 #
-# Steps: 0. show the files to sign and ask for confirmation (-Yes skips the question)
+# Steps: 0. check the certificate (Cert:\CurrentUser\My, by -CertThumbprint; no option skips this), show it and the
+#           files to sign, ask for confirmation (-Yes skips only the question)
 #        1. sign our binaries in .\harvest (they are packed INTO the MSI, so they must be signed first)
 #        2. link the MSI with WiX v3 (candle + light, same as make-msi.bat)   3. sign the MSI
 #        4. verify every signature: Valid AND timestamped (an untimestamped signature dies with the certificate)
@@ -15,8 +17,8 @@ param(
     # Any signing command; {file} is replaced by the quoted file path, {timestamp} by -TimestampUrl. Run once per file.
     # It MUST timestamp (RFC 3161, SHA-256); step 4 rejects signatures without a timestamp.
     [string]$SignCommand = "",
-    # RFC 3161 timestamp server used for every signature (signtool /tr ... /td sha256)
-    [string]$TimestampUrl = "http://timestamp.sectigo.com",
+    # RFC 3161 timestamp server used for every signature (signtool /tr ... /td sha256). Alternative: http://time.certum.pl
+    [string]$TimestampUrl = "http://timestamp.digicert.com",
     # Also sign third-party PE files that are not signed yet (Qt, OpenSSL, ...). Default: only HeyCloud's own files.
     [switch]$AlsoSignThirdParty,
     [switch]$DryRun,
@@ -32,6 +34,7 @@ $logFile = Join-Path $out "sign-log.txt"
 "HeyCloud sign kit $($info.msiName)  built from git $($info.gitRevision) on $($info.created)" | Set-Content $logFile -Encoding UTF8
 # UTF-8 log (Tee-Object -Append would write UTF-16 into the file in Windows PowerShell)
 function Log([string]$m) { Add-Content -Path $logFile -Value $m -Encoding UTF8; Write-Host $m }
+function Stop-Kit([string]$m) { Log "ERROR: $m"; throw $m }
 # kits made before 2026-11-29 have no kind/updateUrl -> test kits
 $kitKind = if ($info.kind) { $info.kind } else { "test" }
 # naming rule: test MSIs contain "-TEST", release MSIs never do (kits from 2026-11-29 on)
@@ -39,11 +42,46 @@ if ($info.kind -eq "release" -and $info.msiName -cmatch "-TEST") { throw "Releas
 if ($info.kind -eq "test" -and $info.msiName -cnotmatch "-TEST") { throw "Test kit without -TEST in the MSI name ($($info.msiName)) - stop and tell HeyValue" }
 Log ">> Kit type: $($kitKind.ToUpper())$(if ($info.updateUrl) { ", update URL $($info.updateUrl)" })$(if ($kitKind -ne 'release') { ' - signing rehearsal, the MSI is not for distribution' })"
 
-if (-not $DryRun -and -not $CertThumbprint -and -not $SignCommand) { throw "Give -CertThumbprint or -SignCommand (or -DryRun to only test the build)." }
+# -CertThumbprint is required for signing, also with -SignCommand: it selects the certificate that is checked below
+if (-not $DryRun -and -not $CertThumbprint) { throw "Give -CertThumbprint <sha1 of the code-signing certificate> (with or without -SignCommand), or -DryRun to only test the build." }
 if (-not $env:WIX -or -not (Test-Path (Join-Path $env:WIX "bin\light.exe"))) { throw "WiX Toolset v3 not found. Install: winget install --id WiXToolset.WiXToolset -e --version 3.14.1.8722 (then open a new PowerShell)" }
 
+# --- certificate check (before the confirmation; there is deliberately NO option to skip it) ---------------------------
+# HeyValue's certificate: Certum EV code signing, Hey Value Tech SRL, valid until 2028-09-29. INFORMATION ONLY:
+# shown in the summary; any certificate that passes the checks below is accepted (e.g. a renewed one).
+$expectedThumbprint = "4BFC5940B0E0411A63FD7F384D8971212E72CE06"
+$cert = $null
+if ($CertThumbprint) {
+    # thumbprints copied from the certificate dialog carry spaces and invisible characters
+    $CertThumbprint = ($CertThumbprint -replace '[^0-9A-Fa-f]', '').ToUpper()
+    $cert = Get-ChildItem Cert:\CurrentUser\My | Where-Object { $_.Thumbprint -eq $CertThumbprint } | Select-Object -First 1
+    if (-not $cert) { Stop-Kit "Certificate $CertThumbprint not found in Cert:\CurrentUser\My - conecteaza cardul sau deschide SimplySign (plug in the card / log in to SimplySign Desktop), then run again." }
+    $now = Get-Date
+    # EV code signing = certificate policy 2.23.140.1.3, i.e. DER bytes 06 05 67 81 0C 01 03 in the policies extension
+    $isEV = [bool]@($cert.Extensions | Where-Object { $_.Oid.Value -eq "2.5.29.32" -and [BitConverter]::ToString($_.RawData) -match "06-05-67-81-0C-01-03" }).Count
+    Log ">> Certificate (Cert:\CurrentUser\My):"
+    Log "   Subject     $($cert.Subject)"
+    Log "   Issuer      $($cert.Issuer)"
+    Log "   Thumbprint  $($cert.Thumbprint)  $(if ($cert.Thumbprint -eq $expectedThumbprint) { '(= HeyValue Certum EV certificate)' } else { "(NOT the known HeyValue certificate $expectedThumbprint)" })"
+    Log "   NotBefore   $($cert.NotBefore.ToString('yyyy-MM-dd HH:mm'))"
+    Log "   NotAfter    $($cert.NotAfter.ToString('yyyy-MM-dd HH:mm'))"
+    Log "   EV policy   $(if ($isEV) { 'yes (2.23.140.1.3)' } else { 'NO' })"
+    $problems = @()
+    if ($cert.NotAfter -lt $now) { $problems += "the certificate EXPIRED on $($cert.NotAfter.ToString('yyyy-MM-dd HH:mm'))" }
+    if ($cert.NotBefore -gt $now) { $problems += "the certificate is not valid yet (valid from $($cert.NotBefore.ToString('yyyy-MM-dd HH:mm')))" }
+    if (@($cert.EnhancedKeyUsageList.ObjectId) -notcontains "1.3.6.1.5.5.7.3.3") { $problems += "not a code-signing certificate (EKU 1.3.6.1.5.5.7.3.3 missing)" }
+    if ($kitKind -eq "release") {
+        if ($cert.Subject -notlike "*Hey Value Tech SRL*") { $problems += "RELEASE kit: the Subject does not contain 'Hey Value Tech SRL'" }
+        if (-not $isEV) { $problems += "RELEASE kit: not an EV code-signing certificate (policy 2.23.140.1.3 missing)" }
+    }
+    if ($problems.Count) { Stop-Kit ("Certificate $($cert.Thumbprint) rejected: " + ($problems -join "; ") + ". Nothing was signed.") }
+    Log "   checks      OK (found, valid now, code signing$(if ($kitKind -eq 'release') { ', Hey Value Tech SRL, EV' }))"
+} else {
+    Log ">> Certificate: not checked (dry run without -CertThumbprint)"
+}
+
 $signtool = $null
-if ($CertThumbprint -and -not $SignCommand) {
+if (-not $DryRun -and -not $SignCommand) {
     $signtool = (Get-Command signtool.exe -ErrorAction SilentlyContinue).Source
     if (-not $signtool) {
         $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue |
@@ -147,11 +185,13 @@ $bad = 0
 foreach ($f in @($own.FullName) + $msi) {
     $sig = Get-AuthenticodeSignature $f
     $stamped = $null -ne $sig.TimeStamperCertificate
-    $ok = ($sig.Status -eq "Valid") -and $stamped
+    # signed by the certificate checked in step 0 (a -SignCommand could pick another one)
+    $ourCert = $sig.SignerCertificate -and $sig.SignerCertificate.Thumbprint -eq $CertThumbprint
+    $ok = ($sig.Status -eq "Valid") -and $stamped -and $ourCert
     if (-not $ok) { $bad++ }
-    Log ("   {0,-8} {1,-11} {2}  {3}" -f $sig.Status, $(if ($stamped) { "timestamped" } else { "NO-TIMESTAMP" }), (Split-Path $f -Leaf), $sig.SignerCertificate.Subject)
+    Log ("   {0,-8} {1,-11} {2,-10} {3}  {4}" -f $sig.Status, $(if ($stamped) { "timestamped" } else { "NO-TIMESTAMP" }), $(if ($ourCert) { "cert OK" } else { "OTHER-CERT" }), (Split-Path $f -Leaf), $sig.SignerCertificate.Subject)
 }
-if ($bad -and -not $DryRun) { throw "$bad file(s) without a valid, timestamped signature - do not ship this MSI" }
+if ($bad -and -not $DryRun) { Stop-Kit "$bad file(s) without a valid, timestamped signature by certificate $CertThumbprint - do not ship this MSI" }
 
 # --- 5. checksums ---------------------------------------------------------------------------------
 Get-FileHash $msi -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Set-Content (Join-Path $out "SHA256SUMS.txt")

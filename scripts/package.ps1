@@ -42,7 +42,7 @@ param(
     [switch]$SkipBuild,
     # Optional Authenticode signing (cert in the user/machine store), e.g. the EV code-signing certificate.
     [string]$CertThumbprint = "",
-    [string]$TimestampUrl = "http://timestamp.sectigo.com",
+    [string]$TimestampUrl = "http://timestamp.digicert.com",   # alternative: http://time.certum.pl
     [string]$CraftRoot = "C:\CraftRoot"
 )
 $ErrorActionPreference = "Stop"
