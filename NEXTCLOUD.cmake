@@ -66,8 +66,9 @@ if(APPLE)
     endif()
 
     if(NOT DEFINED MACOS_USE_ICON_COMPOSER)
-        if((APPLICATION_NAME STREQUAL "Nextcloud" OR NEXTCLOUD_DEV)
-           AND EXISTS "${CMAKE_SOURCE_DIR}/theme/colored/AppIcon.icon/icon.json"
+        # HeyCloud: theme/colored/AppIcon.icon is the HeyCloud icon (#FE6540 fill + branding/logo-white.svg),
+        # used for HeyCloud and HeyCloudDev alike.
+        if(EXISTS "${CMAKE_SOURCE_DIR}/theme/colored/AppIcon.icon/icon.json"
            AND MACOS_ICON_COMPOSER_TOOLCHAIN_SUPPORTED)
             set(MACOS_USE_ICON_COMPOSER ON)
             message(STATUS "Using Icon Composer (.icon) format for the macOS app icon.")
@@ -81,7 +82,8 @@ if(APPLE)
         # Restore the macOS-specific (squircle) icon for the default builds so the
         # legacy pipeline emits Nextcloud-macOS.icns rather than the generic logo.
         # Branded builds keep their own ${APPLICATION_ICON_NAME}-icon.svg.
-        if((APPLICATION_NAME STREQUAL "Nextcloud" OR NEXTCLOUD_DEV)
+        # HeyCloud: never fall back to the Nextcloud macOS icon (the dev build too uses HeyCloud-icon.svg).
+        if(APPLICATION_NAME STREQUAL "Nextcloud"
            AND EXISTS "${CMAKE_SOURCE_DIR}/theme/colored/Nextcloud-macOS-icon.svg")
             set(APPLICATION_ICON_NAME "Nextcloud-macOS")
             message(STATUS "Using macOS-specific application icon: ${APPLICATION_ICON_NAME}")
