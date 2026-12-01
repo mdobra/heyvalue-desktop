@@ -207,7 +207,11 @@ creates a new ProductCode, so a rebuild is never byte-identical), and never repl
 make-sign-kit.ps1 never replaces an existing kit zip with a different SHA-256.
 So every rebuild gets the next number.
 
-### Release checklist (first release: 35.0.3.2 — not built yet)
+### Release checklist (first release: 35.0.3.2 — built and sent for signing, record in BRANDING.md §16)
+
+**35.0.3.2:** MSI built from `f45eec3` (unsigned SHA-256 `8c9c91cc…`, kit `01a02820…`, sent for signing); AppImage from
+`5e4b6f1` (SHA-256 `74eeb6d8…`). The tag `heycloud-35.0.3.2` goes on the merge **`5e4b6f1f809068619cb932c32a5eff749a8a33c9`**
+(f45eec3 + heyvalue/35.0-linux; Windows-equivalent to f45eec3, BRANDING.md §16), not on the step-1 commit.
 
 1. Clean tree on heyvalue/35.0, everything committed and pushed: `git status` → clean; note `git rev-parse HEAD`.
 2. Build: `powershell -File scripts\package.ps1 -Version 35.0 -VersionBuild 2 -Release -UpdateUrl https://updates.heyvalue.com/cloud/`
@@ -224,7 +228,8 @@ So every rebuild gets the next number.
    (no install) and check every `heycloud*.exe/dll`, `NCContextMenu.dll`, `NCOverlays.dll`, `CfApiShellExtensions.dll`
    is Valid + timestamped and the baked URL is still production.
 7. Sandbox test with the signed MSI (`scripts\sandbox\heycloud-test.wsb`, phases auto + manual-checks; 3.4.2 upgrade).
-8. Tag: `git tag -a heycloud-35.0.3.2 <commit from step 1> -m "HeyCloud 35.0.3.2 release"`.
+8. Tag: `git tag -a heycloud-<ver> <commit from step 1> -m "HeyCloud <ver> release"` — for 35.0.3.2:
+   `git tag -a heycloud-35.0.3.2 5e4b6f1f809068619cb932c32a5eff749a8a33c9 -m "HeyCloud 35.0.3.2 release"` (see above).
 9. Push the tag (ask Mircea first): `git push origin heycloud-35.0.3.2`. Never push `*-test` tags.
 
 Output: `C:\heyvalue\build\<version>-package\HeyCloud-<ver>-TEST-x64.msi` (TEST) or `HeyCloud-<ver>-x64.msi` (`-Release`).

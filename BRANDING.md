@@ -17,9 +17,10 @@ Contents
 10. TODO / open items
 11. Stage C status (35.0)
 12. Stage D — installer (35.0)
-13. Release candidate 35.0.3.1
+13. TEST build 35.0.3.1
 14. TEST build 35.0.3.90
 15. Linux AppImage (branch heyvalue/35.0-linux, Stage L)
+16. RELEASE 35.0.3.2
 
 ---
 
@@ -544,8 +545,6 @@ shell-extension DLL version resources (§2.2, `.rc` files in shell_integration/ 
 - macOS: DEVELOPMENT_TEAM, Sparkle public key (`cmake/modules/MacOSXBundleInfo.plist.in:52-55`) — out of scope for Windows.
 
 ## 11. Stage C status (35.0)
-12. Stage D — installer (35.0)
-13. Release candidate 35.0.3.1
 
 ### Applied (old → new)
 
@@ -590,8 +589,8 @@ shell-extension DLL version resources (§2.2, `.rc` files in shell_integration/ 
 - URL scheme: **stays `nc`** (Mircea, 2026-11-26). Nextcloud's web UI opens "Edit locally" via `nc://open/…`; `heycloud://` would break that. Accepted trade-off: on a PC with both clients, `nc://` goes to the last one registered, and uninstalling either removes the registration.
 - Shell-extension DLL version resources: **done** (Mircea, 2026-11-26). CfApiShellExtensions.dll, NCContextMenu.dll, NCOverlays.dll (+ NCUtil) → Company "HeyValue", Copyright "HeyCloud © HeyValue. Based on Nextcloud, GPL-2.0-or-later", Product "HeyCloud shell extension". CfApiShellIntegration.rc got `#pragma code_page(65001)` (UTF-8 source); the three shell_integration .rc files stay UTF-16. heycloud.exe already shows Company "HeyValue" (APPLICATION_VENDOR), copyright "(c) 2026" from upstream version.rc.in.
 - `.clang-format` needs clang-format ≥ 21 (`EnumTrailingComma`); the pre-commit hook installed by CMake fails with 20.1.7. The 4 Stage C C++ commits were made with `--no-verify` (approved by Mircea once; lines checked with clang-format 20). Future C++ commits: ask again, or install clang-format ≥ 21.
+
 ## 12. Stage D — installer (35.0)
-13. Release candidate 35.0.3.1
 
 ### How it is built (`scripts/package.ps1`)
 
@@ -868,3 +867,39 @@ output: the URL is first tried as a JSON list).
   for the AppImage (extensions not shipped).
 - Revoke the test app password created during the WSL login test (cloud.heyvalue.com → Settings → Security →
   Devices & sessions, entry for the HeyCloud WSL client).
+
+## 16. RELEASE 35.0.3.2 (2026-12-01) — sent for signing
+
+First release build (production update URL). Windows MSI and Linux AppImage come from the same release source.
+
+| Item | Value |
+|---|---|
+| Release tag (not created yet) | `heycloud-35.0.3.2` → **`5e4b6f1f809068619cb932c32a5eff749a8a33c9`** = merge of `f45eec3` (heyvalue/35.0) + heyvalue/35.0-linux. Created only after the signed MSI is verified (CLAUDE.md "Release checklist", steps 8–9) |
+| MSI source commit | `f45eec345703bbebe2b89b966ade5ffe807205a9` = first (direct) parent of `5e4b6f1`; clean tree; Windows-equivalent to `5e4b6f1` (below) |
+| Command | `powershell -File scripts\package.ps1 -Version 35.0 -VersionBuild 2 -Release -UpdateUrl https://updates.heyvalue.com/cloud/` → exit 0 |
+| MSI (unsigned) | `C:\heyvalue\build\35.0-package\HeyCloud-35.0.3.2-x64.msi`, 66,297,856 bytes, SHA-256 `8c9c91cc6332a4dc961fd0fb4618256d658ed2d2211aefd748a9ac4df92e0172`. The signer re-links the MSI from the kit (new ProductCode), so the signed MSI has its own SHA-256 (`out\SHA256SUMS.txt`) |
+| Identity | HeyCloud / HeyValue, ProductVersion 35.0.3.2, UpgradeCode {428A71CC-B73A-49B6-AA18-4CE3B296E0EE} (legacy, D1), ProductCode {2628BEF7-BF51-415C-9D15-F45F80398714} (unsigned MSI), description "HeyCloud 35.0.3 (Git revision f45eec3)" |
+| Installer languages | x64;1033,1031,1036,1040,3082 |
+| Installed | 1938 files, 168.1 MB; no .pdb; qt.conf; 91 translation files; THIRD-PARTY-NOTICES.txt (tag heycloud-35.0.3.2 + commit f45eec3) |
+| Update URL | `https://updates.heyvalue.com/cloud/` (production) — the only update URL in every heycloud*.exe/dll; build-info.json `release: true`; no `heyvaluex` and no `-TEST` in any harvested binary |
+| `heycloudcmd --version` | "HeyCloud version 35.0.3 (build 2) Git revision f45eec345703…" |
+| Symbols | `C:\heyvalue\build\35.0-package\symbols-35.0.3.2\` (11 files) |
+| Sign kit (RELEASE) | `C:\heyvalue\build\35.0-package\sign-kit\HeyCloud-35.0.3.2-x64-sign-kit.zip`, 65,665,990 bytes, SHA-256 `01a02820bf2f720dffa4049212fd32cd216bc7fbd7a0c9059cc93e2a3e2004f4`; kind=release; signer's MSI = `HeyCloud-35.0.3.2-x64.msi`; certificate checks: Certum EV, Hey Value Tech SRL (§12 Open). Sent for signing |
+| AppImage | built in WSL from `5e4b6f1`, SHA-256 `74eeb6d869d44be959dcd8929b7c4c995873d98bb696f25d9a2bbae28534831f` (details: heyvalue/35.0-linux session, §15) |
+| Still to do | signed MSI back → signature checks, Sandbox run over 3.4.2, tag `heycloud-35.0.3.2` on `5e4b6f1`, push the tag (ask first), production feed |
+
+**Why the MSI from `f45eec3` stands for `5e4b6f1` (checked 2026-12-01).** `git diff f45eec3 5e4b6f1` without `*.md`,
+`scripts/linux/` and `admin/linux/` touches only:
+- `NEXTCLOUD.cmake`: `DISABLE_ACCOUNT_MIGRATION ON` and `APPLICATION_ICON_NAME` are inside `if(LINUX)`.
+  `LINUX_APPLICATION_ID` (`com.heyvalue.cloud.desktopclient.heycloud` → `com.heyvalue.cloud.desktopclient`) is set
+  **outside** `if(LINUX)`. On Windows it only reaches `QGuiApplication::setDesktopFileName()` (src/gui/application.cpp:273),
+  which Windows does not read: no binary in the Windows harvest (incl. platforms\qwindows.dll) imports
+  `QGuiApplication::desktopFileName`; its other uses (systemd unit, `.desktop` file, FDO notifications,
+  utility_unix.cpp) are Linux-only.
+- `mirall.desktop.in`: configured only when `NOT WIN32` (src/gui/CMakeLists.txt:886).
+- `theme/colored/com.heyvalue.cloud.desktopclient-icon.svg`: used only when `APPLICATION_ICON_NAME` is the rev domain
+  (Linux); Windows uses `HeyCloud-icon.svg` (theme.qrc.in, src/gui/CMakeLists.txt globs `*-HeyCloud-icon*`).
+
+So a Windows build from `5e4b6f1` behaves identically. It is not byte-identical: heycloud.exe would contain the
+other desktop-file-name string and Git revision `5e4b6f1` (and every MSI gets a new ProductCode anyway).
+`5e4b6f1..c9e5f2d` is docs only (BRANDING.md, docs/update-server.md).
