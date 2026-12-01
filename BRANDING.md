@@ -21,6 +21,7 @@ Contents
 14. TEST build 35.0.3.90
 15. Linux AppImage (branch heyvalue/35.0-linux, Stage L)
 16. RELEASE 35.0.3.2
+17. macOS (branch heyvalue/35.0-macos, stages MA–ME)
 
 ---
 
@@ -903,3 +904,97 @@ First release build (production update URL). Windows MSI and Linux AppImage come
 So a Windows build from `5e4b6f1` behaves identically. It is not byte-identical: heycloud.exe would contain the
 other desktop-file-name string and Git revision `5e4b6f1` (and every MSI gets a new ProductCode anyway).
 `5e4b6f1..c9e5f2d` is docs only (BRANDING.md, docs/update-server.md).
+
+---
+
+## 17. macOS (branch heyvalue/35.0-macos, stages MA–ME)
+
+Rules, identifiers and stages: CLAUDE.md "macOS". Shared-file changes waiting for the merge:
+docs/macos-pending-shared.md. Test checklist (Intel Mac x86_64 + arm64 VM): docs/macos-test-checklist.md.
+Build Mac: Mac mini M4, macOS 26.7.2, Xcode 27.1, Swift 6.4. Build output on /Volumes/DATA/heyvalue-build/35.0-macos.
+
+### 17.1 Legacy HeyValueCloud 3.4.2 on macOS (inventory 2026-12-01, read-only)
+
+| Item | Value |
+|---|---|
+| pkg | `~/heyvalue/ref/build/HeyValueCloud-3.4.2-qt5.15.2-0git.pkg` (Packages 1.2.10), signed Developer ID Installer 55XVMNHV6T, notarized |
+| pkg identifier / bundle ID | `com.heyvaluecloud.desktopclient` (version 3.4.2.0), payload `/Applications/HeyValueCloud.app` only |
+| Executable | `HeyValueCloud` (x86_64 only), `heyvaluecloudcmd`; Qt 5.15.2 |
+| Signing | Developer ID Application 55XVMNHV6T, hardened runtime; entitlements only disable-library-validation + disable-executable-page-protection; **not sandboxed, no app group** |
+| Updater | none (BUILD_UPDATER OFF, no Sparkle). Passive notifier asks `https://cloud.heyvalue.com/cloud-download/` (old XML format) |
+| Finder extension | `com.heyvaluecloud.desktopclient.FinderSyncExt` — shipped **without executable** (never worked) |
+| Socket | `com.heyvaluecloud.desktopclient.socketApi` (QLocalServer, no group container) |
+| Config | `~/Library/Preferences/HeyValueCloud/heyvaluecloud.cfg` (+ cookies0.db, sync-exclude.lst, logs/) |
+| Credentials | login keychain, service `HeyValueCloud` |
+| Login item | LSSharedFileList session login item (no LaunchAgent) |
+| Other | `~/Library/Application Support/HeyValueCloud`, `~/Library/Caches/HeyValueCloud`, Finder sidebar favourite of the sync folder |
+| Scripts | preinstall: `killall heyvaluecloud HeyValueCloud`; postinstall: pluginkit -a / -e use for the appex |
+
+Legacy source `~/heyvalue/ref/src-3.4.2/desktop` (plain copy, not git): no macOS-specific source changes vs upstream
+v3.4.2 (only NEXTCLOUD.cmake values, theme icons, installer background, About/legal text edits — see §7.1).
+
+### 17.2 macOS identity (built and checked, see 17.4)
+
+| | Upstream 35.0.3 | HeyCloud |
+|---|---|---|
+| App bundle ID | com.nextcloud.desktopclient | com.heyvalue.cloud.desktopclient |
+| Finder extension | com.nextcloud.desktopclient.FinderSyncExt | com.heyvalue.cloud.desktopclient.FinderSyncExt |
+| FinderSync broker (login item) | NKUJUXUJ3B.com.nextcloud.desktopclient.FinderSyncBroker | 55XVMNHV6T.com.heyvalue.cloud.desktopclient.FinderSyncBroker |
+| App group | NKUJUXUJ3B.com.nextcloud.desktopclient | 55XVMNHV6T.com.heyvalue.cloud.desktopclient |
+| DEVELOPMENT_TEAM | NKUJUXUJ3B | 55XVMNHV6T (NEXTCLOUD.cmake, Apple only) |
+| SUPublicEDKey | c3RcfDWD…tU= (Nextcloud) | 6A/mVDxnRqAc2zxyrKJLv/vvvInBis1FM+qG7D5JqFo= (`SPARKLE_PUBLIC_ED_KEY`) |
+| SUPublicDSAKeyFile / dsa_pub.pem | present | removed |
+| App icon | AppIcon.icon (Nextcloud) | AppIcon.icon = #FE6540 + logo-white.svg (Icon Composer; AppIcon.icns fallback) |
+| File Provider ext. | — (module OFF) | reserved .FileProviderExt / .FileProviderUIExt, module OFF (decided) |
+
+Not changed (internal, process-local, not visible): QML module URI `com.nextcloud.desktopclient`, logging categories
+`com.nextcloud.*`, dispatch queue label `com.nextcloud.FinderSync.XPCQueue`. Same as on Windows.
+
+### 17.3 Stage MC commits (2026-12-01)
+
+| Commit | Change |
+|---|---|
+| d569546e6a | HeyCloud Icon Composer app icon, used for HeyCloud and HeyCloudDev (no Nextcloud fallback) |
+| 6761aa983a | DEVELOPMENT_TEAM 55XVMNHV6T; SUPublicEDKey from SPARKLE_PUBLIC_ED_KEY; no dsa_pub.pem; NSLocalNetworkUsageDescription without "Nextcloud" (app + File Provider) |
+| 8f156d10ab | Legacy replacement: pre_install quits/unregisters/removes HeyValueCloud + forgets receipt; container-migration.plist moves `~/Library/Preferences/HeyValueCloud`; post_install starts HeyCloud as the console user |
+| 3df4fcab01 | Installer background from branding/installer/macos-background.svg |
+| 899a982799 | Sparkle public key |
+| 1e81612a7a | pkg scripts log user-context pluginkit/open results (launchctl asuser + sudo -u, never root) |
+
+Legacy migration path (sandboxed HeyCloud): first launch → macOS moves `~/Library/Preferences/HeyValueCloud` into
+`~/Library/Containers/com.heyvalue.cloud.desktopclient/Data/Library/Preferences/HeyValueCloud` → the D1 migration
+(migration.cpp, `<config dir>/../HeyValueCloud/heyvaluecloud.cfg`) imports account + folders (localPath, journalPath)
+→ the user re-approves each sync folder once (security-scoped bookmark). Expected: one browser re-login (keychain item
+of the old app). To be confirmed by the VM/Intel tests.
+
+### 17.4 Stage MA / MC builds (2026-12-01, arm64, `--dev`, unsigned / ad-hoc)
+
+Command: scratch helper `stage-ma.sh <arch>` = `swift run mac-crafter build <src> --build-path <build>/<label>-<arch>
+--arch <arch> --dev [--app-name HeyCloud] --kde-blueprints-git-ref stable-35.0
+--client-blueprints-git-url https://github.com/mdobra/heyvalue-craft-blueprints.git --client-blueprints-git-ref heyvalue/stable-35.0`,
+Python 3.12 (Homebrew, arm64), watchdog stops the build below 20 GB free on /Volumes/DATA.
+Craft pinned by craftmaster.ini (Qt 6.11.2, Nextcloud binary cache): ~8 min per build, 4.4 GB per build root.
+
+| Build | Source | Result | App | Zip (SHA-256) |
+|---|---|---|---|---|
+| baseline-arm64 | v35.0.3 (809fadb791), worktree ~/heyvalue/desktop-35.0-baseline | exit 0, 20:56–21:04 | product/NextcloudDev.app, 177 MB, arm64 | NextcloudDev-35.0.3-baseline-arm64.zip, 63 MB, e56d055f…88e3f4 |
+| branded-arm64 | heyvalue/35.0-macos 1e81612a7a | exit 0, –21:13 | product/HeyCloudDev.app, 177 MB, arm64 | HeyCloudDev-35.0.3-branded-1e81612-arm64.zip, 64 MB, 274854ef…e3c142 |
+
+Checked in the branded bundle: identifiers and key per 17.2, CFBundleVersion 35.0.3.0, LSMinimumSystemVersion 13.0,
+container-migration.plist = [HeyCloudDev, HeyValueCloud], no `NKUJUXUJ3B`, no Nextcloud Sparkle key, no dsa_pub.pem,
+`codesign --verify --deep --strict` OK (ad-hoc). Not launched on the build Mac (decided); window / wizard / icon checks
+run in the VM and on the Intel Mac (checklist §1).
+
+Deviations / notes for Stage MD:
+- mac-crafter `--dev` returns early after the dSYM step (extension dSYMs are looked up in `…/MacOSX/RelWithDebInfo`,
+  xcodebuild writes `Debug`) and never copies the app to `product/` although it exits 0. The app is taken from
+  `<build>/macos-clang-arm64/build/nextcloud-client/image-RelWithDebInfo-master/` instead (copied with `ditto`).
+- The main binary keeps two absolute LC_RPATHs into the build root; remove them (`install_name_tool -delete_rpath`)
+  before signing.
+- `macdeployqt` "Cannot resolve rpath" and one "codesign verification error" on the intermediate `work/build/bin` app
+  appear in upstream's baseline too; the installed app resolves everything via `@loader_path/../Frameworks`.
+- CFBundleVersion is `35.0.3.0`: TEST/RELEASE builds must set the build number (35.0.3.N) — it is also the
+  appcast's `sparkle:version`.
+
+Open: x86_64 build (needs python.org Python 3.12 universal2), make_universal.py, Stage MD (signing blocked until the
+Konibit Account Holder accepts the PLA), installer texts in macosx.pkgproj, VM/Intel tests.
