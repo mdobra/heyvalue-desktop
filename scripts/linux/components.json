@@ -1,0 +1,476 @@
+{
+  "_comment": "Components shipped in the HeyCloud Linux AppImage. Used by scripts/linux/make-notices.py (run inside the upstream build image) to write THIRD-PARTY-NOTICES.txt. 'files' = regexes on paths relative to the AppDir; every ELF file must match exactly one component, or come from an AlmaLinux 9 system RPM (covered automatically via rpm -qf), or the build fails. 'version' is checked against the image's Craft install.db when 'craftPackage' is set. 'texts': file in scripts/linux/licenses/, else scripts/third-party/licenses/ (shared with Windows, same text); '/...' = repo root; 'craft:...' = copy installed by Craft in the image with that exact version. Texts fetched on 2026-11-29 from each project's tag of the shipped version.",
+  "components": [
+    {
+      "name": "HeyCloud desktop client (based on the Nextcloud desktop client)",
+      "version": "@APPVERSION@",
+      "license": "GPL-2.0-or-later",
+      "copyright": "HeyCloud: HeyValue. Nextcloud desktop client: Nextcloud GmbH and Nextcloud contributors; ownCloud GmbH.",
+      "homepage": "https://github.com/mdobra/heyvalue-desktop",
+      "files": [
+        "^usr/bin/heycloud$",
+        "^usr/lib/libheycloud[^/]*\\.so",
+        "^usr/plugins/heycloudsync_vfs_[^/]+\\.so$"
+      ],
+      "texts": [
+        "/LICENSES/GPL-2.0-or-later.txt"
+      ],
+      "note": "Contains kmessagewidget and parts of Kirigami (KDE, LGPL-2.0-or-later), see the KDE Frameworks section for the license text. The OpenVFS plugin links the GPL-3.0 libopenvfs; that combination is distributed under the GPL version 3."
+    },
+    {
+      "name": "Qt",
+      "craftPackage": "libs/qt6/qtbase",
+      "version": "6.11.2",
+      "license": "LGPL-3.0-only",
+      "copyright": "The Qt Company Ltd. and other contributors",
+      "homepage": "https://www.qt.io/ (source: https://download.qt.io/official_releases/qt/6.11/6.11.2/)",
+      "files": [
+        "^usr/lib/libQt6[^/]*\\.so",
+        "^usr/plugins/(?!heycloudsync_)",
+        "^usr/qml/"
+      ],
+      "texts": [
+        "Qt-LGPL-3.0-only.txt",
+        "Qt-GPL-3.0-only.txt"
+      ],
+      "note": "Modules qtbase, qtdeclarative, qt5compat, qtsvg, qtwebsockets, qtshadertools, used under the GNU LGPL v3 (the LGPL v3 incorporates the GPL v3, both texts follow). Qt contains third-party code under other licenses, listed at https://doc.qt.io/qt-6/licenses-used-in-qt.html. You may replace the Qt libraries in the AppImage (extract it with --appimage-extract) with your own builds of the same Qt version."
+    },
+    {
+      "name": "KDE Frameworks: KArchive (and kmessagewidget / Kirigami parts in the client)",
+      "craftPackage": "kde/frameworks/tier1/karchive",
+      "version": "6.29.0",
+      "license": "LGPL-2.0-or-later",
+      "copyright": "KDE e.V. and the KArchive / KDE contributors",
+      "homepage": "https://invent.kde.org/frameworks/karchive",
+      "files": [
+        "^usr/lib/libKF6Archive\\.so"
+      ],
+      "texts": [
+        "KArchive-LGPL-2.0-or-later.txt"
+      ]
+    },
+    {
+      "name": "KDE Frameworks: KDBusAddons",
+      "craftPackage": "kde/frameworks/tier1/kdbusaddons",
+      "version": "6.29.0",
+      "license": "LGPL-2.0-or-later AND (LGPL-2.1-only OR LGPL-3.0-only OR LicenseRef-KDE-Accepted-LGPL)",
+      "copyright": "KDE e.V. and the KDBusAddons / KDE contributors",
+      "homepage": "https://invent.kde.org/frameworks/kdbusaddons",
+      "files": [
+        "^usr/lib/libKF6DBusAddons\\.so"
+      ],
+      "texts": [
+        "KDBusAddons-LGPL-2.0-or-later.txt",
+        "KDBusAddons-LGPL-2.1-only.txt",
+        "KDBusAddons-LGPL-3.0-only.txt",
+        "KDBusAddons-LicenseRef-KDE-Accepted-LGPL.txt"
+      ]
+    },
+    {
+      "name": "QtKeychain",
+      "craftPackage": "qt-libs/qtkeychain",
+      "version": "0.16.0",
+      "license": "BSD-3-Clause",
+      "copyright": "Frank Osterfeld and contributors",
+      "homepage": "https://github.com/frankosterfeld/qtkeychain",
+      "files": [
+        "^usr/lib/libqt6keychain\\.so"
+      ],
+      "texts": [
+        "qtkeychain-COPYING.txt"
+      ]
+    },
+    {
+      "name": "KDSingleApplication",
+      "craftPackage": "libs/kdsingleapplication",
+      "version": "1.2.0",
+      "license": "MIT",
+      "copyright": "Klarälvdalens Datakonsult AB, a KDAB Group company",
+      "homepage": "https://github.com/KDAB/KDSingleApplication",
+      "files": [
+        "^usr/lib/libkdsingleapplication-qt6\\.so"
+      ],
+      "texts": [
+        "KDSingleApplication-MIT.txt"
+      ]
+    },
+    {
+      "name": "OpenVFS",
+      "craftPackage": "libs/openvfs",
+      "version": "2fdf61c",
+      "license": "GPL-3.0-only",
+      "copyright": "OpenCloud GmbH and the OpenVFS contributors",
+      "homepage": "https://github.com/opencloud-eu/openvfs (commit 2fdf61c8a7c1bb57d78b618ac17eaed12208db7d)",
+      "files": [
+        "^usr/lib/libopenvfs\\.so",
+        "^usr/bin/openvfs(_stat)?$"
+      ],
+      "texts": [
+        "openvfs-LICENSE.txt"
+      ]
+    },
+    {
+      "name": "OpenSSL",
+      "craftPackage": "libs/openssl",
+      "version": "3.6.5",
+      "license": "Apache-2.0",
+      "copyright": "The OpenSSL Project Authors",
+      "homepage": "https://www.openssl.org/",
+      "files": [
+        "^usr/lib/libcrypto\\.so",
+        "^usr/lib/libssl\\.so"
+      ],
+      "texts": [
+        "OpenSSL-LICENSE.txt"
+      ]
+    },
+    {
+      "name": "libp11",
+      "craftPackage": "libs/libp11",
+      "version": "0.4.21",
+      "license": "LGPL-2.1-or-later",
+      "copyright": "OpenSC project",
+      "homepage": "https://github.com/OpenSC/libp11",
+      "files": [
+        "^usr/lib/libp11\\.so"
+      ],
+      "texts": [
+        "libp11-COPYING.txt"
+      ]
+    },
+    {
+      "name": "ICU - International Components for Unicode",
+      "craftPackage": "libs/icu",
+      "version": "78.1",
+      "license": "Unicode-3.0",
+      "copyright": "Unicode, Inc. and others",
+      "homepage": "https://icu.unicode.org/",
+      "files": [
+        "^usr/lib/libicu(data|i18n|uc)\\.so"
+      ],
+      "texts": [
+        "craft:share/icu/78.1/LICENSE"
+      ]
+    },
+    {
+      "name": "GLib (glib, gio, gobject, gmodule, gthread)",
+      "craftPackage": "libs/glib",
+      "version": "2.86.0",
+      "license": "LGPL-2.1-or-later",
+      "copyright": "The GLib authors",
+      "homepage": "https://gitlab.gnome.org/GNOME/glib",
+      "files": [
+        "^usr/lib/lib(glib|gio|gobject|gmodule|gthread)-2\\.0\\.so"
+      ],
+      "texts": [
+        "glib-LGPL-2.1-or-later.txt"
+      ]
+    },
+    {
+      "name": "libsecret",
+      "craftPackage": "libs/libsecret",
+      "version": "0.21.7",
+      "license": "LGPL-2.1-or-later",
+      "copyright": "The libsecret authors (Stef Walter, Red Hat, Inc. and others)",
+      "homepage": "https://gitlab.gnome.org/GNOME/libsecret",
+      "files": [
+        "^usr/lib/libsecret-1\\.so"
+      ],
+      "texts": [
+        "libsecret-COPYING.txt"
+      ]
+    },
+    {
+      "name": "libgpg-error",
+      "craftPackage": "libs/gpg-error",
+      "version": "1.56",
+      "license": "LGPL-2.1-or-later",
+      "copyright": "g10 Code GmbH and the GnuPG authors",
+      "homepage": "https://gnupg.org/software/libgpg-error/",
+      "files": [
+        "^usr/lib/libgpg-error\\.so"
+      ],
+      "texts": [
+        "libgpg-error-COPYING.LIB.txt"
+      ]
+    },
+    {
+      "name": "GNU libiconv",
+      "craftPackage": "libs/iconv",
+      "version": "1.18",
+      "license": "LGPL-2.1-or-later",
+      "copyright": "Free Software Foundation, Inc.",
+      "homepage": "https://www.gnu.org/software/libiconv/",
+      "files": [
+        "^usr/lib/libiconv\\.so"
+      ],
+      "texts": [
+        "libiconv-COPYING.LIB.txt"
+      ]
+    },
+    {
+      "name": "GNU gettext runtime (libintl)",
+      "craftPackage": "libs/gettext",
+      "version": "0.22.3",
+      "license": "LGPL-2.1-or-later",
+      "copyright": "Free Software Foundation, Inc.",
+      "homepage": "https://www.gnu.org/software/gettext/",
+      "files": [
+        "^usr/lib/libintl\\.so"
+      ],
+      "texts": [
+        "gettext-intl-COPYING.LIB.txt"
+      ]
+    },
+    {
+      "name": "util-linux: libmount, libblkid",
+      "craftPackage": "libs/libmount",
+      "version": "2.37.4",
+      "license": "LGPL-2.1-or-later",
+      "copyright": "Karel Zak and the util-linux contributors",
+      "homepage": "https://github.com/util-linux/util-linux",
+      "files": [
+        "^usr/lib/libmount\\.so",
+        "^usr/lib/libblkid\\.so"
+      ],
+      "texts": [
+        "util-linux-libmount-COPYING.txt",
+        "util-linux-libblkid-COPYING.txt",
+        "util-linux-LGPL-2.1-or-later.txt"
+      ]
+    },
+    {
+      "name": "util-linux: libuuid",
+      "craftPackage": "libs/uuid",
+      "version": "2.37.2",
+      "license": "BSD-3-Clause",
+      "copyright": "Theodore Ts'o and the util-linux contributors",
+      "homepage": "https://github.com/util-linux/util-linux",
+      "files": [
+        "^usr/lib/libuuid\\.so"
+      ],
+      "texts": [
+        "util-linux-libuuid-COPYING.txt",
+        "util-linux-BSD-3-Clause.txt"
+      ]
+    },
+    {
+      "name": "libffi",
+      "craftPackage": "libs/libffi",
+      "version": "3.5.2",
+      "license": "MIT",
+      "copyright": "Anthony Green, Red Hat, Inc. and others",
+      "homepage": "https://sourceware.org/libffi/",
+      "files": [
+        "^usr/lib/libffi\\.so"
+      ],
+      "texts": [
+        "libffi-LICENSE.txt"
+      ]
+    },
+    {
+      "name": "Expat",
+      "craftPackage": "libs/expat",
+      "version": "2.7.3",
+      "license": "MIT",
+      "copyright": "Thai Open Source Software Center Ltd, Clark Cooper, and the Expat maintainers",
+      "homepage": "https://libexpat.github.io/",
+      "files": [
+        "^usr/lib/libexpat\\.so"
+      ],
+      "texts": [
+        "expat-COPYING.txt"
+      ]
+    },
+    {
+      "name": "zlib",
+      "craftPackage": "libs/zlib",
+      "version": "1.3.2",
+      "license": "Zlib",
+      "copyright": "Jean-loup Gailly and Mark Adler",
+      "homepage": "https://zlib.net/",
+      "files": [
+        "^usr/lib/libz\\.so"
+      ],
+      "texts": [
+        "zlib-LICENSE.txt"
+      ]
+    },
+    {
+      "name": "Zstandard (zstd)",
+      "craftPackage": "libs/libzstd",
+      "version": "1.5.7",
+      "license": "BSD-3-Clause",
+      "copyright": "Meta Platforms, Inc. and affiliates",
+      "homepage": "https://facebook.github.io/zstd/",
+      "files": [
+        "^usr/lib/libzstd\\.so"
+      ],
+      "texts": [
+        "zstd-LICENSE.txt"
+      ]
+    },
+    {
+      "name": "XZ Utils (liblzma)",
+      "craftPackage": "libs/liblzma",
+      "version": "5.2.3",
+      "license": "LicenseRef-public-domain (liblzma)",
+      "copyright": "Lasse Collin and others",
+      "homepage": "https://tukaani.org/xz/",
+      "files": [
+        "^usr/lib/liblzma\\.so"
+      ],
+      "texts": [
+        "craft:share/doc/xz/COPYING"
+      ]
+    },
+    {
+      "name": "bzip2",
+      "craftPackage": "libs/libbzip2",
+      "version": "1.0.8",
+      "license": "bzip2-1.0.6",
+      "copyright": "Julian R Seward",
+      "homepage": "https://sourceware.org/bzip2/",
+      "files": [
+        "^usr/lib/libbz2\\.so"
+      ],
+      "texts": [
+        "bzip2-LICENSE.txt"
+      ]
+    },
+    {
+      "name": "libb2 (BLAKE2)",
+      "craftPackage": "libs/libb2",
+      "version": "0.98.1",
+      "license": "CC0-1.0",
+      "copyright": "Samuel Neves and the BLAKE2 authors",
+      "homepage": "https://github.com/BLAKE2/libb2",
+      "files": [
+        "^usr/lib/libb2\\.so"
+      ],
+      "texts": [
+        "libb2-COPYING.txt"
+      ]
+    },
+    {
+      "name": "Brotli",
+      "craftPackage": "libs/brotli",
+      "version": "1.1.1",
+      "license": "MIT",
+      "copyright": "The Brotli Authors",
+      "homepage": "https://github.com/google/brotli",
+      "files": [
+        "^usr/lib/libbrotli(common|dec|enc)\\.so"
+      ],
+      "texts": [
+        "brotli-LICENSE.txt"
+      ]
+    },
+    {
+      "name": "PCRE2",
+      "craftPackage": "libs/pcre2",
+      "version": "10.44",
+      "license": "BSD-3-Clause WITH PCRE2-exception",
+      "copyright": "University of Cambridge, Philip Hazel and others",
+      "homepage": "https://github.com/PCRE2Project/pcre2",
+      "files": [
+        "^usr/lib/libpcre2-(8|16)\\.so"
+      ],
+      "texts": [
+        "pcre2-LICENCE.txt"
+      ]
+    },
+    {
+      "name": "libpng",
+      "craftPackage": "libs/libpng",
+      "version": "1.6.45",
+      "license": "libpng-2.0",
+      "copyright": "Cosmin Truta and the PNG Reference Library Authors; Glenn Randers-Pehrson; Andreas Dilger; Guy Eric Schalnat; Group 42, Inc.",
+      "homepage": "http://www.libpng.org/pub/png/libpng.html",
+      "files": [
+        "^usr/lib/libpng16\\.so"
+      ],
+      "texts": [
+        "libpng-LICENSE.txt"
+      ]
+    },
+    {
+      "name": "libjpeg-turbo",
+      "craftPackage": "libs/libjpeg-turbo",
+      "version": "3.0.3",
+      "license": "IJG AND BSD-3-Clause AND Zlib",
+      "copyright": "The libjpeg-turbo Project; Independent JPEG Group (Thomas G. Lane, Guido Vollbeding)",
+      "homepage": "https://libjpeg-turbo.org/",
+      "files": [
+        "^usr/lib/libjpeg\\.so"
+      ],
+      "texts": [
+        "craft:share/doc/libjpeg-turbo/LICENSE.md",
+        "craft:share/doc/libjpeg-turbo/README.ijg"
+      ]
+    },
+    {
+      "name": "FreeType",
+      "craftPackage": "libs/freetype",
+      "version": "2.14.1",
+      "license": "FTL",
+      "copyright": "The FreeType Project (David Turner, Robert Wilhelm, Werner Lemberg) and contributors",
+      "homepage": "https://freetype.org/",
+      "files": [
+        "^usr/lib/libfreetype\\.so"
+      ],
+      "texts": [
+        "freetype-LICENSE.txt",
+        "freetype-FTL.txt"
+      ]
+    },
+    {
+      "name": "HarfBuzz",
+      "craftPackage": "libs/harfbuzz",
+      "version": "11.2.0",
+      "license": "MIT-Modern-Variant",
+      "copyright": "The HarfBuzz authors",
+      "homepage": "https://harfbuzz.github.io/",
+      "files": [
+        "^usr/lib/libharfbuzz(-subset)?\\.so"
+      ],
+      "texts": [
+        "harfbuzz-COPYING.txt"
+      ]
+    },
+    {
+      "name": "SQLite",
+      "craftPackage": "libs/sqlite",
+      "version": "3.50.4",
+      "license": "blessing (public domain)",
+      "copyright": "none - the SQLite source code is in the public domain",
+      "homepage": "https://www.sqlite.org/copyright.html",
+      "files": [
+        "^usr/lib/libsqlite3\\.so"
+      ],
+      "texts": []
+    }
+  ],
+  "systemTexts": {
+    "_comment": "Texts for AlmaLinux 9 libraries whose RPMs carry no license file. Key = <source rpm name>-<version>; taken from upstream at that exact version (each file starts with its origin).",
+    "libglvnd-1.3.4": [
+      "rpm/libglvnd-1.3.4-LICENSE.txt"
+    ],
+    "libdrm-2.4.128": [
+      "rpm/libdrm-2.4.128-LICENSE.txt"
+    ],
+    "mesa-25.2.7": [
+      "rpm/mesa-25.2.7-LICENSE.txt"
+    ],
+    "gcc-11.5.0": [
+      "rpm/gcc-11.5.0-COPYING3.txt",
+      "rpm/gcc-11.5.0-COPYING.RUNTIME.txt"
+    ],
+    "libxcb-1.13.1": [
+      "rpm/libxcb-1.13.1-COPYING.txt"
+    ],
+    "xcb-util-keysyms-0.4.0": [
+      "rpm/xcb-util-keysyms-0.4.0-LICENSE.txt"
+    ]
+  }
+}

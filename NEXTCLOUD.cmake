@@ -105,9 +105,14 @@ set( APPLICATION_OCSP_STAPLING_ENABLED OFF )
 set( APPLICATION_FORBID_BAD_SSL OFF )
 
 set( LINUX_PACKAGE_SHORTNAME "heycloud" )
-set( LINUX_APPLICATION_ID "${APPLICATION_REV_DOMAIN}.${LINUX_PACKAGE_SHORTNAME}")
+# Linux application ID = rev domain (decided 2026-11-29, no legacy Linux users): .desktop file, hicolor icon name,
+# systemd user unit and QGuiApplication::desktopFileName are all "com.heyvalue.cloud.desktopclient".
+set( LINUX_APPLICATION_ID "${APPLICATION_REV_DOMAIN}")
 if(LINUX)
     set( APPLICATION_ICON_NAME "${LINUX_APPLICATION_ID}" )
+    # HeyValueCloud never shipped on Linux: no account import at all on Linux, neither from the official
+    # Nextcloud client nor from ownCloud 2.x (Windows keeps the HeyValueCloud migration, decision D1).
+    set( DISABLE_ACCOUNT_MIGRATION ON )
 endif()
 
 set( THEME_CLASS            "NextcloudTheme" )

@@ -16,6 +16,24 @@ export OPENSSL_ROOT_DIR=${OPENSSL_ROOT_DIR:-/root/linux-gcc-x86_64}
 export VERSION_SUFFIX=${VERSION_SUFFIX:stable}
 export OPENVFS_COMMIT_SHA=${OPENVFS_COMMIT_SHA:"56fc0514d09875f0ab8c754d8242318ab47e584f"}
 
+# HeyCloud (scripts/linux/build-appimage.sh): pinned tools, extra CMake args, hook before the final repack.
+# All optional - without them the script behaves as upstream.
+export LINUXDEPLOY_URL=${LINUXDEPLOY_URL:-https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage}
+export LINUXDEPLOY_QT_URL=${LINUXDEPLOY_QT_URL:-https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage}
+export APPIMAGETOOL_URL=${APPIMAGETOOL_URL:-https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage}
+# fetch_tool <file> <url> <sha256|empty>: take <file> from $TOOLS_DIR if present, else download; verify SHA-256 if given
+fetch_tool() {
+    if [ -n "${TOOLS_DIR:-}" ] && [ -f "${TOOLS_DIR}/$1" ]; then
+        cp "${TOOLS_DIR}/$1" "$1"
+    else
+        wget -O "$1" --ca-directory=/etc/ssl/certs -c "$2"
+    fi
+    if [ -n "$3" ]; then
+        echo "$3  $1" | sha256sum -c -
+    fi
+    chmod a+x "$1"
+}
+
 # Set defaults
 export SUFFIX=${PR_ID:=${DRONE_PULL_REQUEST:=master}}
 if [ $SUFFIX != "master" ]; then
@@ -34,7 +52,7 @@ mkdir /app
 
 # Build client
 cd ${DESKTOP_CLIENT_ROOT}
-mkdir build-client
+mkdir -p build-client
 cd build-client
 cmake \
     -G Ninja \
@@ -46,6 +64,7 @@ cmake \
     -DMIRALL_VERSION_BUILD=$BUILDNR \
     -DMIRALL_VERSION_SUFFIX="$VERSION_SUFFIX" \
     -DCMAKE_UNITY_BUILD=ON \
+    ${CMAKE_EXTRA_ARGS:-} \
     ${DESKTOP_CLIENT_ROOT}
 cmake --build . --target all
 DESTDIR=/app cmake --install .
@@ -88,8 +107,7 @@ OPENVFS_VFS_PLUGIN=$(ls /app/usr/lib64/*sync_vfs_openvfs.so)
 
 # Use linuxdeploy to deploy
 export APPIMAGE_NAME=linuxdeploy-x86_64.AppImage
-wget -O ${APPIMAGE_NAME} --ca-directory=/etc/ssl/certs -c "https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage"
-chmod a+x ${APPIMAGE_NAME}
+fetch_tool ${APPIMAGE_NAME} "${LINUXDEPLOY_URL}" "${LINUXDEPLOY_SHA256:-}"
 ./${APPIMAGE_NAME} --appimage-extract
 rm ./${APPIMAGE_NAME}
 cp -r ./squashfs-root ./linuxdeploy-squashfs-root
@@ -104,8 +122,7 @@ cp /root/linux-gcc-x86_64/etc/xdg/openvfs/config.json AppDir/usr/etc/xdg/openvfs
 
 # Use linuxdeploy-plugin-qt to deploy qt dependencies
 export APPIMAGE_NAME=linuxdeploy-plugin-qt-x86_64.AppImage
-wget -O ${APPIMAGE_NAME} --ca-directory=/etc/ssl/certs -c "https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage"
-chmod a+x ${APPIMAGE_NAME}
+fetch_tool ${APPIMAGE_NAME} "${LINUXDEPLOY_QT_URL}" "${LINUXDEPLOY_QT_SHA256:-}"
 ./${APPIMAGE_NAME} --appimage-extract
 rm ./${APPIMAGE_NAME}
 cp -r ./squashfs-root ./linuxdeploy-plugin-qt-squashfs-root
@@ -123,8 +140,7 @@ export QML_SOURCES_PATHS=${DESKTOP_CLIENT_ROOT}/src/gui
 
 # Workaround issue #103 and #7231
 export APPIMAGETOOL=appimagetool-x86_64.AppImage
-wget -O ${APPIMAGETOOL} --ca-directory=/etc/ssl/certs -c https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
-chmod a+x ${APPIMAGETOOL}
+fetch_tool ${APPIMAGETOOL} "${APPIMAGETOOL_URL}" "${APPIMAGETOOL_SHA256:-}"
 rm -rf ./squashfs-root
 ./${APPIMAGETOOL} --appimage-extract
 rm ./${APPIMAGETOOL}
@@ -135,6 +151,9 @@ APPIMAGE=$(ls *.AppImage)
 rm ./"${APPIMAGE}"
 chmod -R a+rX '/app/squashfs-root'
 chmod a+rx '/app/squashfs-root/AppRun'
+if [ -n "${APPDIR_HOOK:-}" ]; then
+    bash "${APPDIR_HOOK}" /app/squashfs-root
+fi
 LD_LIBRARY_PATH="$PWD/appimagetool-squashfs-root/usr/lib":$LD_LIBRARY_PATH PATH="$PWD/appimagetool-squashfs-root/usr/bin":$PATH appimagetool -n ./squashfs-root "${APPIMAGE}"
 
 #move AppImage
