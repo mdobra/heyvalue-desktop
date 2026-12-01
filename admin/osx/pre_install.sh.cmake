@@ -23,11 +23,18 @@ if [ -n "$LEGACY_NAME" ] && [ -n "$LEGACY_ID" ]; then
 
     CONSOLE_USER=$(stat -f%Su /dev/console 2>/dev/null)
     CONSOLE_UID=$(id -u "$CONSOLE_USER" 2>/dev/null)
+    # pluginkit registrations are per user: run it in the logged-in user's session, never as root.
     if [ -n "$CONSOLE_USER" ] && [ "$CONSOLE_USER" != "root" ] && [ -n "$CONSOLE_UID" ] && [ "$CONSOLE_UID" -ne 0 ]; then
-        launchctl asuser "$CONSOLE_UID" sudo -u "$CONSOLE_USER" pluginkit -e ignore -i "$LEGACY_ID.FinderSyncExt" 2>/dev/null
+        launchctl asuser "$CONSOLE_UID" sudo -u "$CONSOLE_USER" pluginkit -e ignore -i "$LEGACY_ID.FinderSyncExt"
+        echo "$LOG_PREFIX pluginkit -e ignore $LEGACY_ID.FinderSyncExt for $CONSOLE_USER: rc $?"
         if [ -d "$LEGACY_APP/Contents/PlugIns/FinderSyncExt.appex" ]; then
-            launchctl asuser "$CONSOLE_UID" sudo -u "$CONSOLE_USER" pluginkit -r "$LEGACY_APP/Contents/PlugIns/FinderSyncExt.appex" 2>/dev/null
+            launchctl asuser "$CONSOLE_UID" sudo -u "$CONSOLE_USER" pluginkit -r "$LEGACY_APP/Contents/PlugIns/FinderSyncExt.appex"
+            echo "$LOG_PREFIX pluginkit -r legacy FinderSyncExt for $CONSOLE_USER: rc $?"
         fi
+        # remaining registration for the support log (empty = gone)
+        launchctl asuser "$CONSOLE_UID" sudo -u "$CONSOLE_USER" pluginkit -m -v -i "$LEGACY_ID.FinderSyncExt"
+    else
+        echo "$LOG_PREFIX no console user logged in: legacy Finder extension registration not touched"
     fi
 
     if [ -d "$LEGACY_APP" ]; then

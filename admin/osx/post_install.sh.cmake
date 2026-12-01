@@ -79,9 +79,12 @@ done
 if [ -n "$INSTALLER_TEMP" ] && [ -f "$INSTALLER_TEMP/legacy-removed" ]; then
     CONSOLE_USER=$(stat -f%Su /dev/console 2>/dev/null)
     CONSOLE_UID=$(id -u "$CONSOLE_USER" 2>/dev/null)
+    # Never as root: open(1) in the logged-in user's GUI session (launchctl asuser) and as that user (sudo -u).
     if [ -n "$CONSOLE_USER" ] && [ "$CONSOLE_USER" != "root" ] && [ -n "$CONSOLE_UID" ] && [ "$CONSOLE_UID" -ne 0 ]; then
-        launchctl asuser "$CONSOLE_UID" sudo -u "$CONSOLE_USER" open -a "/Applications/@APPLICATION_NAME@.app" \
-            && echo "@APPLICATION_NAME@ legacy: started /Applications/@APPLICATION_NAME@.app for $CONSOLE_USER"
+        launchctl asuser "$CONSOLE_UID" sudo -u "$CONSOLE_USER" open -a "/Applications/@APPLICATION_NAME@.app"
+        echo "@APPLICATION_NAME@ legacy: open -a /Applications/@APPLICATION_NAME@.app as $CONSOLE_USER (uid $CONSOLE_UID): rc $?"
+    else
+        echo "@APPLICATION_NAME@ legacy: no console user logged in, @APPLICATION_NAME@ not started"
     fi
 fi
 

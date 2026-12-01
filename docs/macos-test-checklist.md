@@ -68,7 +68,21 @@ Artifact: `NextcloudDev.app` (arm64, x86_64 and universal) from `/Volumes/DATA/h
 - [ ] With HeyValueCloud **running**, install the HeyCloud pkg.
 - [ ] During install HeyValueCloud quits; after install `/Applications/HeyValueCloud.app` is gone;
       `pkgutil --pkgs | grep heyvaluecloud` → nothing; `pluginkit -m -i com.heyvaluecloud.desktopclient.FinderSyncExt` → nothing.
-- [ ] Start HeyCloud: the HeyValueCloud account is imported (no new wizard), server https://cloud.heyvalue.com.
+- [ ] **pkg scripts run user-scoped steps as the logged-in user, not root.** In `/var/log/install.log` (or
+      Installer → Window → Installer Log) find the `HeyCloud legacy:` lines:
+      `pluginkit -e ignore com.heyvaluecloud.desktopclient.FinderSyncExt for tester: rc …`, and
+      `open -a /Applications/HeyCloud.app as tester (uid 501): rc 0`. A line naming `root` = FAIL.
+- [ ] **HeyCloud started by the installer runs as the user:** right after the install, without starting anything
+      by hand, `ps -o user,pid,command -ax | grep -i '[H]eyCloud.app'` → user `tester`, never `root`;
+      the menu-bar icon is visible in tester's session.
+- [ ] **Legacy Finder extension gone for the user:** as tester, `pluginkit -m -v -i com.heyvaluecloud.desktopclient.FinderSyncExt`
+      → no output; System Settings → General → Login Items & Extensions → Finder: no "HeyValueCloud Extensions".
+      (The 3.4.2 appex shipped without an executable, so it may never have been registered: record the
+      `pluginkit -m` output from snapshot S1 *before* the install too.)
+- [ ] **HeyCloud Finder extension registered for the user:** as tester,
+      `pluginkit -m -v -i com.heyvalue.cloud.desktopclient.FinderSyncExt` → listed with `+` (elected);
+      the install log shows `pluginkit -a succeeded` / `pluginkit -e use succeeded`; sync badges appear in Finder.
+- [ ] Start HeyCloud (if it isn't already running): the HeyValueCloud account is imported (no new wizard), server https://cloud.heyvalue.com.
 - [ ] Sync folder is `~/HeyValueCloud` (same path); HeyCloud asks once to re-approve the folder (sandbox) → approve.
 - [ ] **No re-download:** the same `.sync_<hash>.db` is used (no new journal file), sync log shows no mass download,
       file modification dates unchanged (`ls -lT ~/HeyValueCloud` before/after).
@@ -79,6 +93,10 @@ Artifact: `NextcloudDev.app` (arm64, x86_64 and universal) from `/Volumes/DATA/h
       harmless — it points to a deleted app).
 - [ ] `~/Library/Preferences/HeyValueCloud` was moved into HeyCloud's container (record final paths).
 - [ ] Revert to S1 and repeat with HeyValueCloud **not running** (quit before install).
+- [ ] Revert to S1 and install **from the command line with nobody logged in at the GUI** (SSH:
+      `sudo installer -pkg <pkg> -target /`, login window showing): install succeeds, install log says
+      `no console user logged in` for both pluginkit and the HeyCloud start, and nothing runs as root afterwards.
+      Then log in: HeyCloud migrates on first start (from Launchpad).
 
 ## 5. Side by side with the official Nextcloud client
 
