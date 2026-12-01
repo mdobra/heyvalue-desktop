@@ -349,9 +349,24 @@ Stage MA baseline source: detached worktree `~/heyvalue/desktop-35.0-baseline` (
   fixes for Windows) is never touched.
 - Universal = two single-arch builds (`arm64` natively, `x86_64` under Rosetta 2 with `arch -x86_64`), merged with
   make_universal.py, then signed once as a whole.
-- Our wrapper: `scripts/macos/build-pkg.sh` (one command: Craft builds → universal merge → sign → pkg → notarize →
-  staple → verify → export). mac-crafter is used for the Craft part; signing/notarizing/Sparkle are done by our wrapper
-  (mac-crafter passes passwords and the Sparkle key on the command line — not allowed here).
+- Our scripts (`scripts/macos/`, bash 3.2, rules shared in `lib.sh`):
+  - `build-app.sh` — one architecture. `--dev`: `mac-crafter build --dev` (Stage MA/MC test builds).
+    `--pkg --build-number N --update-url URL`: mac-crafter only sets up the Craft root once; the client is built with
+    the same CraftMaster command plus `nextcloud-client.args=-DMIRALL_VERSION_BUILD=N -DAPPLICATION_UPDATE_URL=URL`
+    (mac-crafter can't pass CMake arguments). 20 GB watchdog on /Volumes/DATA.
+  - `make-universal.sh` — upstream make_universal.py + every Mach-O checked with lipo (`--adhoc` only for test copies).
+  - `build-pkg.sh` — Stage MD, one command: both builds → universal → load-path fixes → inside-out signing →
+    packagesbuild → productsign → notarytool → stapler → verification → Sparkle .pkg.tbz → SHA256SUMS/BUILD-INFO.
+    `-n` = dry run (read-only checks, every other step printed). mac-crafter's own signing/notarizing is not used
+    (it passes the Apple password and the Sparkle key on the command line).
+
+```bash
+scripts/macos/build-app.sh --version 35.0 --arch arm64 --dev                 # branded dev build (HeyCloudDev.app)
+scripts/macos/build-pkg.sh --version 35.0 --build-number 90 -n               # TEST dry run (nothing built/signed)
+scripts/macos/build-pkg.sh --version 35.0 --build-number 90 --export         # TEST pkg 35.0.3.90 (staging URL)
+scripts/macos/build-pkg.sh --version 35.0 --build-number 3 --release \
+    --update-url https://updates.heyvalue.com/cloud/ --export                  # RELEASE pkg 35.0.3.3
+```
 - Unprivileged tools only; whatever must be installed (Packages, Python 3.12 universal2, …) → tell Mircea.
 
 ### Identity (team 55XVMNHV6T, decision D8)

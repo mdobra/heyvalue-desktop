@@ -18,24 +18,56 @@ subfolder, one file > 10 MB, one file with non-ASCII name). Never use a producti
 
 ## 0. Prepare the machines (once)
 
-- [ ] INTEL: reinstall macOS (latest it supports, ≥ 13 Ventura — HeyCloud 35 requires 13.0). Note the version.
-- [ ] VM: install macOS 26 (same major as the build Mac) in UTM or Tart; install Rosetta inside the VM
-      (`softwareupdate --install-rosetta` — you run it, it's an admin action).
+Minimum macOS for HeyCloud 35.0.3 is **13.0 Ventura** (`LSMinimumSystemVersion` 13.0 = Craft
+`MacDeploymentTarget` 13.0; the FinderSync broker also needs SMAppService, macOS 13+).
+
+- [ ] INTEL: reinstall **macOS 13 Ventura** if the hardware allows (oldest supported = most useful, the VM covers
+      the newest). Ventura runs on Intel Macs from 2017/2018 (MacBook Pro 2017+, iMac 2017+, Mac mini 2018+).
+      If the Mac only gets 13 via an older installer, that's fine; if it can't run 13 at all, it can't test HeyCloud 35.
+      Note the exact version (`sw_vers`).
+- [ ] VM: macOS 26 (same major as the build Mac) in UTM or Tart on the Mac mini; install Rosetta inside the VM
+      (`softwareupdate --install-rosetta` — you run it, it's an admin action). Optional second VM with macOS 13 later.
 - [ ] Both: create a local admin user `tester`; Automatic updates off; Time Machine off.
 - [ ] Both: snapshot / note **S0 = clean OS**. (INTEL: if no snapshots, keep a bootable backup or accept reinstall.)
-- [ ] Copy artifacts by AirDrop/USB/shared folder; check SHA-256 (`shasum -a 256 <file>`) against the build report.
 
-## 1. Stage MA — unbranded baseline smoke test (unsigned app, not a pkg)
+### Transferring test builds without Gatekeeper trouble
 
-Artifact: `NextcloudDev.app` (arm64, x86_64 and universal) from `/Volumes/DATA/heyvalue-build/35.0-macos/baseline-*/product/`.
+Gatekeeper only checks files that carry the `com.apple.quarantine` attribute. That attribute is added by apps that
+*download/receive* files: browsers, Mail, Messages, **AirDrop**. It is **not** added by `scp`/`rsync` over SSH,
+by copying from a USB/external disk, or by a VM shared folder. So:
 
-- [ ] Copy the .app to `~/Applications` on the test machine (not /Applications; no installer).
-- [ ] Remove quarantine: `xattr -dr com.apple.quarantine ~/Applications/NextcloudDev.app` (unsigned build).
-- [ ] VM: start universal build → Activity Monitor "Kind" = Apple. Start again with
-      `arch -x86_64 ~/Applications/NextcloudDev.app/Contents/MacOS/nextclouddev` → Kind = Intel (Rosetta).
-- [ ] INTEL: start universal build → runs natively.
-- [ ] Menu-bar icon appears; the account wizard opens; "Server address" field is present (unbranded = expected).
-- [ ] Quit. Delete the app and `~/Library/Preferences/NextcloudDev`, `~/Library/Containers/*nextcloud*` if created.
+- [ ] Copy the zip with **one** of: `scp`/`rsync` (enable Remote Login on the test machine:
+      System Settings → General → Sharing), a USB stick / external disk, or the UTM/Tart shared folder.
+      **Not** AirDrop, mail, chat or a browser download.
+- [ ] Check it: `shasum -a 256 <zip>` = the value from the build report; `xattr -l <zip>` shows no `com.apple.quarantine`.
+- [ ] Unpack with `ditto -x -k <zip> ~/Applications/` (not by double-click: Archive Utility copies the zip's quarantine
+      onto the app).
+- [ ] Only if `xattr -l ~/Applications/<App>.app` still shows `com.apple.quarantine` (e.g. AirDrop was used anyway):
+      remove it **on the test machine, for that one app only**:
+      `xattr -dr com.apple.quarantine ~/Applications/<App>.app`. Never `spctl --master-disable` or similar global
+      switches. Signed + notarized pkgs (Stage MD) need none of this.
+
+## 1. Stage MA/MC — smoke test of the unsigned dev builds (ad-hoc signed, not a pkg)
+
+Artifacts (`/Volumes/DATA/heyvalue-build/35.0-macos/universal/`):
+`baseline/NextcloudDev-35.0.3-baseline-universal.zip` (unbranded v35.0.3) and
+`branded/HeyCloudDev-35.0.3-branded-universal.zip` (HeyCloud, `--dev`). SHA-256 in BRANDING.md §17.4.
+
+Limits of these test copies: ad-hoc signature **without entitlements**, so they run **unsandboxed**; app group,
+container migration, Finder extension and login item are **not** representative. Those are tested with the signed
+pkg (§3–§4). Baseline and the official Nextcloud share bundle ID `com.nextcloud.desktopclient`: don't install
+the official client on the test machine before this step.
+
+- [ ] Unpack per "Transferring test builds" above into `~/Applications` (not /Applications; no installer).
+- [ ] `lipo -archs ~/Applications/<App>.app/Contents/MacOS/<App>` → `x86_64 arm64`.
+- [ ] VM: start the app → Activity Monitor "Kind" = Apple. Quit, start again with
+      `arch -x86_64 ~/Applications/<App>.app/Contents/MacOS/<App>` → Kind = Intel (Rosetta).
+- [ ] INTEL: start the app → Kind = Intel, runs natively.
+- [ ] Baseline (`NextcloudDev`): menu-bar icon; wizard opens with "Server address" (unbranded = expected).
+- [ ] Branded (`HeyCloudDev`): HeyCloud icon in Dock/Finder/menu bar (orange, white hand); wizard has no server field,
+      no "Sign up" / "Self-host", no "Nextcloud" text; login opens https://cloud.heyvalue.com; About = HeyCloudDev.
+- [ ] Quit. Delete the app and `~/Library/Preferences/NextcloudDev` / `~/Library/Preferences/HeyCloudDev`,
+      `~/Library/Containers/*nextcloud*` / `*heyvalue*` if created.
 - [ ] Revert to S0.
 
 ## 2. Prepare the legacy state (snapshot S1)

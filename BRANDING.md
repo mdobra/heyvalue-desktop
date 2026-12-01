@@ -969,7 +969,7 @@ of the old app). To be confirmed by the VM/Intel tests.
 
 ### 17.4 Stage MA / MC builds (2026-12-01, arm64, `--dev`, unsigned / ad-hoc)
 
-Command: scratch helper `stage-ma.sh <arch>` = `swift run mac-crafter build <src> --build-path <build>/<label>-<arch>
+Command: scratch helper `stage-ma.sh <arch>` (now `scripts/macos/build-app.sh --dev`) = `swift run mac-crafter build <src> --build-path <build>/<label>-<arch>
 --arch <arch> --dev [--app-name HeyCloud] --kde-blueprints-git-ref stable-35.0
 --client-blueprints-git-url https://github.com/mdobra/heyvalue-craft-blueprints.git --client-blueprints-git-ref heyvalue/stable-35.0`,
 Python 3.12 (Homebrew, arm64), watchdog stops the build below 20 GB free on /Volumes/DATA.
@@ -1004,7 +1004,7 @@ process's PATH; the default `python3` stays Homebrew 3.15):
 | baseline-x86_64 | v35.0.3 (809fadb791) | exit 0, 22:14–22:30 (Rosetta, ~2× arm64) | 4.3 GB |
 | branded-x86_64 | heyvalue/35.0-macos 716096f5c9 (= 1e81612a7a + docs) | exit 0, 22:30–22:52 | 4.5 GB |
 
-Universal merge (`admin/osx/make_universal.py <x86_64.app> <arm64.app> <out>`, then: every Mach-O checked with
+Universal merge (now `scripts/macos/make-universal.sh --adhoc`: `admin/osx/make_universal.py <x86_64.app> <arm64.app> <out>`, then: every Mach-O checked with
 `lipo -archs`, ad-hoc re-sign inside-out for the test copies, `codesign --verify --deep --strict`, zip):
 
 | Universal app | Size | Mach-O | Zip (SHA-256) |
@@ -1025,5 +1025,31 @@ More notes for Stage MD:
 - xcodebuild (FinderSync targets) writes ~500 MB per source tree to `~/Library/Developer/Xcode/DerivedData`
   (`NextcloudIntegration-*`) on the internal disk; upstream CMake passes no `-derivedDataPath`.
 
-Open: Stage MD (signing blocked until the Konibit Account Holder accepts the PLA), installer texts in macosx.pkgproj,
-build number in CFBundleVersion, VM/Intel tests (checklist §1 with the universal zips).
+### 17.5 Stage MD — scripts/macos/build-pkg.sh (written 2026-12-02, dry run only; nothing signed/notarized yet)
+
+Blocked only by the Developer ID certificates (PLA accepted 2026-12-01; Application certificate to be issued from a
+CSR made on the build Mac, Installer certificate likewise). Packages is installed (/usr/local/bin/packagesbuild).
+
+| Step | What |
+|---|---|
+| preflight | build number (TEST 90+ / RELEASE 1–89), update URL rules, clean + pushed tree (RELEASE), no tag `heycloud-<ver>-macos[-test]`, no existing work/out/export dir, tools, both signing identities in the keychain (names only), ≥ 20 GB free |
+| 1 build | `build-app.sh --pkg` arm64 + x86_64 with `-DMIRALL_VERSION_BUILD=N -DAPPLICATION_UPDATE_URL=URL` (Craft `nextcloud-client.args`) |
+| 2 check + merge | CFBundleVersion = a.b.c.N, bundle ID, exactly one baked update URL = the expected one; `make-universal.sh` (unsigned) |
+| 3 load paths | drop the unused `Contents/MacOS/lib*sync*` copies (install name in Frameworks; they reference build-root libcrypto/ssl/KF6Archive/libp11), delete absolute LC_RPATHs per slice, absolute install names → `@rpath/<name>` (liblzma), then every dependency must be /usr/lib, /System or resolve in the bundle |
+| 4 entitlements | CMake-generated app / FinderSyncExt / FinderSyncBroker entitlements: lint, no get-task-allow, sandbox on, app group 55XVMNHV6T.com.heyvalue.cloud.desktopclient; only FinderSyncExt.appex allowed (File Provider OFF) |
+| 5 sign | inside-out, `codesign --force --timestamp --options runtime`, no `--deep`: loose Mach-O (dylibs, Qt plugins, heycloudcmd, Sparkle Autoupdate) → nested bundles deepest first (Sparkle XPC/Updater preserve their entitlements, broker + appex with theirs, frameworks) → app with app entitlements |
+| 6 verify | `codesign --verify --deep --strict`, per Mach-O: universal, TeamIdentifier 55XVMNHV6T, timestamp, runtime flag, Developer ID authority |
+| 7 pkg | packagesbuild (`-F` stage dir as payload reference, like upstream) → productsign (Installer identity) → `pkgutil --check-signature` |
+| 8 notarize | `notarytool submit --keychain-profile heycloud-notary --wait`, require Accepted, save log → `stapler staple` + `validate` |
+| 9 verify pkg | `spctl -a -t install` = Notarized Developer ID; expand the pkg and repeat step 6 + `spctl -a -t exec` on the app inside |
+| 10 outputs | `<pkg>.tbz` (tar -cjf, relative name), `sign_update --account heycloud` only with `--sparkle-sign` (keychain dialog possible) else printed, SHA256SUMS.txt, BUILD-INFO.txt |
+| 11 tag/export | TEST: local tag `heycloud-<ver>-macos-test`; RELEASE: tag command printed only (after the tests); `--export` → ~/heyvalue/releases/macos/<ver>[-TEST]/ |
+
+Tested without certificates: dry runs (TEST .90: 2 expected problems = missing identities); 10 guard-rail cases
+rejected (TEST number < 90, RELEASE ≥ 90, RELEASE without / with staging / without trailing slash URL, TEST with
+production URL, `--skip-build` on RELEASE, missing build number, unknown version, RELEASE from a dirty tree);
+step 3 run on a copy of the branded universal dev app: 145 → 143 Mach-O, no absolute rpaths / install names left,
+all dependencies resolve, all still universal.
+
+Open: certificates → first TEST pkg 35.0.3.90, VM/Intel tests (checklist), installer texts in macosx.pkgproj
+(check in the first pkg), Sparkle update test .90 → .91.
