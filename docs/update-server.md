@@ -91,7 +91,7 @@ send `channel=stable`, so channels can't separate audiences — staging vs. prod
 if oem != HeyCloud                    -> <owncloudclient/>
 if platform == win32                  -> update XML for the newest MSI if its version > client version, else <owncloudclient/>
 macOS (sparkle=true)                  -> out of scope (Sparkle appcast, needs our own EdDSA key)
-linux                                 -> <owncloudclient/>
+linux                                 -> web-only answer, see §9 (the AppImage never downloads or installs)
 ```
 
 With static files the server cannot compare versions: it always returns the same XML for a path, and the **client**
@@ -249,3 +249,65 @@ Replacing it is the moment every legacy Windows client starts downloading HeyClo
 - [ ] `<downloadurl>` returns 200 for the MSI (no query string, ends in `.msi`), size matches the signed MSI.
 - [ ] `<version>` equals the MSI's real 4-part ProductVersion.
 - [ ] Rollback ready: a copy of today's `heyvaluecloud.rss` saved, to restore if something goes wrong.
+
+## 9. Linux AppImage (branch heyvalue/35.0-linux)
+
+Verified in the v35.0.3 source. Decision (Mircea, 2026-11-29): keep upstream's Linux behaviour — notification +
+`<web>` link, no self-update.
+
+**Client side.** Built with `BUILD_UPDATER=ON` (scripts/linux/build-appimage.sh). `Updater::create()` returns a
+`PassiveUpdateNotifier` on Linux (`src/gui/updater/updater.cpp:129-150`). Same schedule as Windows (3 s after start,
+then every 10 h; Settings → "Check for updates"), same XML parser, same "no redirects for the check" rule.
+
+**Request** — same base URL and parameters as §1, with:
+- `platform=linux`, `osRelease` = distribution id from `QSysInfo::productType()` (`ubuntu`, `debian`, `fedora`, …),
+  `osVersion` = e.g. `24.04`, `kernelVersion` = e.g. `6.8.0-48-generic`;
+- no `msi`; `client=<base64 of "lsb_release -a">` is added only when `lsb_release` exists on the user's system
+  (`updater.cpp:110-125`). The base64 value is not URL-encoded, so a `+` in it may arrive as a space — the server
+  must not rely on this parameter (it is informational only).
+
+Example: `GET https://updates.heyvaluex.com/?version=35.0.3.0&platform=linux&osRelease=ubuntu&osVersion=24.04&kernelVersion=6.8.0-48-generic&oem=HeyCloud&buildArch=x86_64&currentArch=x86_64&versionsuffix=&channel=stable`
+
+**Response.** Same XML root. Only `version`, `versionstring` and `web` are used; `downloadurl` is ignored on Linux
+(`ocupdater.cpp:548-560`):
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<owncloudclient>
+  <version>35.0.4.0</version>
+  <versionstring>HeyCloud 35.0.4</versionstring>
+  <web>https://heyvalue.com/heycloud/download#linux</web>
+</owncloudclient>
+```
+
+Up to date → `<owncloudclient/>` (same as Windows).
+
+**What the user sees** when `version` > own version: one desktop notification "Update Check" — "New HeyCloud 35.0.4
+is available. Please open https://… to download the update." — and the same text with a clickable link in
+Settings → General (`ocupdater.cpp:158-162,193-198`). The notification is shown once per state change, not on every
+check. Nothing is downloaded; the user downloads the new AppImage from `web` and replaces the old file themselves.
+
+**Server rules for Linux:**
+- `web` must be a page (or direct link) for the **Linux AppImage**, not the Windows MSI — the server must branch on
+  `platform=linux`. Publish `SHA256SUMS` next to the AppImage on that page.
+- Offer a version only if an AppImage with exactly that 4-part version exists (`HeyCloud-<version>-x86_64.AppImage`,
+  the client compares the packed 4-part version, §2).
+- Answer `<owncloudclient/>` for `platform=linux` with `buildArch` other than `x86_64` (no arm64 AppImage).
+- Minimum system: glibc 2.34 (EL9 build base) → Ubuntu 22.04+, Debian 12+, Fedora 35+, RHEL/Alma/Rocky 9+. Users on
+  older systems can't run a newer AppImage either; no special answer needed today.
+
+**Server status seen on 2026-11-29:** `https://updates.heyvaluex.com/?…` answers **HTTP 301 with
+`Location:` the same URL** (Cloudflare, `server: cloudflare`) — a redirect loop. The client does not follow redirects
+for the check, so every client (all platforms) currently reports "Could not check for new updates". Fix on the server:
+answer the check URL directly with 200 + XML (see §2).
+
+**Not implemented (by decision):** AppImage self-update (AppImageUpdate/zsync, embedded update information) and any
+signature check. If wanted later, it is a separate project (zsync file + `--updateinformation` in appimagetool).
+
+**Testing (Linux).** Release builds ignore `OCC_UPDATE_URL`, so build a separate test AppImage pointed at a local
+server (http is accepted only for 127.0.0.1/localhost):
+
+```bash
+scripts/linux/build-appimage.sh --build-dir ~/heyvalue/build/35.0-linux-updtest --update-url http://127.0.0.1:8080/
+mkdir -p /tmp/upd && cd /tmp/upd && cp <answer>.xml index.html && python3 -m http.server 8080 --bind 127.0.0.1
+```
